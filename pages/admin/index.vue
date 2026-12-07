@@ -3,6 +3,7 @@ import {ref, reactive, computed, onMounted, onBeforeUnmount} from 'vue';
 import {useSupabase} from '~/composables/useSupabase';
 import {SECTION_IDS, SECTION_LABELS, getSections, saveSections, getSettings, saveSetting} from '~/utils/admin/content';
 import {signIn, signUp, signOut, currentProfile, onAuthChange} from '~/utils/admin/auth';
+import {normalizeCvUrl, isValidCvUrl} from '~/utils/cv-url';
 
 definePageMeta({ssr: false, layout: false});
 useHead({
@@ -49,6 +50,9 @@ let unsub: (() => void) | null = null;
 const isAdmin = computed(() => !!profile.value && ['owner', 'admin'].includes(profile.value.role));
 const isOwner = computed(() => profile.value?.role === 'owner');
 const newCount = computed(() => messages.value.filter((m) => m.status === 'new').length);
+/** Girilen CV linkinin indirilebilir karşılığını gösterir. */
+const cvPreviewUrl = computed(() => normalizeCvUrl(cvUrl.value));
+const cvLinkLooksValid = computed(() => isValidCvUrl(cvUrl.value));
 const filteredMessages = computed(() =>
   messageFilter.value === 'all' ? messages.value : messages.value.filter((m) => m.status === messageFilter.value)
 );
@@ -180,9 +184,13 @@ async function saveAll() {
     await saveSections(sb, {...sections});
     let cvSetting: any;
     if (cvMode.value === 'link') {
-      const url = cvUrl.value.trim();
-      if (!/^https:\/\//.test(url)) throw new Error('CV bağlantısı https:// ile başlamalı.');
+      const raw = cvUrl.value.trim();
+      if (!/^https?:\/\//.test(raw)) throw new Error('CV bağlantısı https:// ile başlamalı.');
+      if (!isValidCvUrl(raw)) throw new Error('Geçerli bir bağlantı girin.');
+      // Drive "görüntüle" linkleri otomatik olarak indirme linkine çevrilir.
+      const url = normalizeCvUrl(raw);
       cvSetting = {mode: 'link', url};
+      cvUrl.value = url;
     } else if (cvMode.value === 'file') {
       cvSetting = {mode: 'file', name: cvName.value, url: settings.value?.cv?.url || ''};
     } else {
@@ -205,6 +213,50 @@ async function setMessageStatus(msg: any, status: string) {
   if (error) { notify('Durum güncellenemedi.', 'err'); return; }
   msg.status = status;
   notify('Mesaj güncellendi.');
+}
+
+const resending = ref<string | null>(null);
+const testingMail = ref(false);
+const mailTest = ref<any>(null);
+
+/** Bildirim e-postası zincirini sınar ve FormSubmit'in yanıtını gösterir. */
+async function testMail() {
+  testingMail.value = true;
+  mailTest.value = null;
+  try {
+    const {data: sessionData} = await sb.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    mailTest.value = await $fetch('/api/contact/test', {
+      method: 'POST',
+      headers: token ? {Authorization: `Bearer ${token}`} : {}
+    });
+  } catch (e: any) {
+    mailTest.value = {ok: false, to: '', error: e?.data?.statusMessage || e.message, hint: 'Sunucu yanıtı alınamadı.'};
+  } finally {
+    testingMail.value = false;
+  }
+}
+
+/** Böyle bir mesaj için bildirim e-postasını yeniden dener. */
+async function resendMail(msg: any) {
+  resending.value = msg.id;
+  try {
+    const {data: sessionData} = await sb.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    const res = await $fetch<{mailed?: boolean; error?: string}>('/api/contact/resend', {
+      method: 'POST',
+      headers: token ? {Authorization: `Bearer ${token}`} : {},
+      body: {id: msg.id}
+    });
+    const ok = !!res.mailed;
+    msg.mail_status = ok ? 'sent' : 'failed';
+    msg.mail_error = res.error || null;
+    notify(ok ? 'Bildirim e-postası gönderildi.' : 'Gönderilemedi: ' + (res.error || 'bilinmeyen hata'), ok ? 'ok' : 'err');
+  } catch (e: any) {
+    notify(e?.data?.statusMessage || e.message || 'Gönderilemedi.', 'err');
+  } finally {
+    resending.value = null;
+  }
 }
 
 async function deleteMessage(msg: any) {
@@ -451,10 +503,23 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
               {{ statusLabels[f] }}
             </button>
           </div>
-          <button class="btn btn-ghost small-btn" @click="downloadMessages">
-            <i class="ri-download-2-line" aria-hidden="true"></i> CSV indir
-          </button>
+          <div class="chips-row">
+            <button class="btn btn-ghost small-btn" :disabled="testingMail" @click="testMail">
+              <i class="ri-mail-send-line" aria-hidden="true"></i>
+              {{ testingMail ? 'Test ediliyor…' : 'Bildirim testi' }}
+            </button>
+            <button class="btn btn-ghost small-btn" @click="downloadMessages">
+              <i class="ri-download-2-line" aria-hidden="true"></i> CSV indir
+            </button>
+          </div>
         </div>
+
+        <p v-if="mailTest" class="mail-test" :class="mailTest.ok ? 'ok' : 'err'">
+          <strong>Alıcı:</strong> {{ mailTest.to }}<br />
+          <strong>Sonuç:</strong> {{ mailTest.ok ? 'FormSubmit isteği kabul edildi' : 'Gönderilemedi' }}
+          <span v-if="mailTest.error"> — {{ mailTest.error }}</span>
+          <br /><span class="muted small">{{ mailTest.hint }}</span>
+        </p>
 
         <p v-if="!filteredMessages.length" class="empty">Bu filtrede mesaj yok.</p>
 
@@ -466,6 +531,14 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
             </div>
             <div class="msg-meta">
               <span class="tag">{{ m.subject }}</span>
+              <span class="mail-badge" :class="m.mail_status || 'unknown'"
+                    :title="m.mail_error || (m.mail_status === 'sent' ? 'Bildirim e-postası gönderildi' : 'E-posta durumu bilinmiyor')">
+                <i :class="m.mail_status === 'sent' ? 'ri-mail-check-line'
+                          : m.mail_status === 'failed' ? 'ri-mail-close-line' : 'ri-mail-question-line'"
+                   aria-hidden="true"></i>
+                {{ m.mail_status === 'sent' ? 'mail gitti'
+                   : m.mail_status === 'failed' ? 'mail gitmedi' : 'mail ?' }}
+              </span>
               <time>{{ formatDate(m.created_at) }}</time>
             </div>
           </header>
@@ -474,6 +547,11 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
             <button type="button" class="chip" @click="setMessageStatus(m, 'read')" :disabled="m.status === 'read'">Okundu</button>
             <button type="button" class="chip" @click="setMessageStatus(m, 'replied')" :disabled="m.status === 'replied'">Yanıtlandı</button>
             <button type="button" class="chip" @click="setMessageStatus(m, 'archived')" :disabled="m.status === 'archived'">Arşivle</button>
+            <button v-if="m.mail_status !== 'sent'" type="button" class="chip" :disabled="resending === m.id"
+                    @click="resendMail(m)">
+              <i class="ri-send-plane-line" aria-hidden="true"></i>
+              {{ resending === m.id ? 'Gönderiliyor…' : 'Maili tekrar gönder' }}
+            </button>
             <button type="button" class="chip danger" @click="deleteMessage(m)">Sil</button>
           </footer>
         </article>
@@ -504,10 +582,33 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
           <label>CV bağlantısı (https)
             <input v-model.trim="cvUrl" type="url" placeholder="https://…" @input="touch" />
           </label>
+
+          <div v-if="cvUrl" class="cv-check" :class="{ok: cvLinkLooksValid}">
+            <p v-if="!cvLinkLooksValid" class="err">
+              <i class="ri-error-warning-line" aria-hidden="true"></i>
+              Geçerli bir https bağlantısı girin.
+            </p>
+            <template v-else>
+              <p class="muted small">
+                <i class="ri-check-line" aria-hidden="true"></i>
+                Ziyaretçinin indireceği adres:
+              </p>
+              <code class="cv-resolved">{{ cvPreviewUrl }}</code>
+              <p class="muted small">
+                Google Drive “Görüntüle” linkleri otomatik olarak doğrudan indirme
+                linkine çevrilir. Önizleme çalışmıyorsa dosya herkese açık değil demektir
+                (Drive’da <strong>Bağlantıya sahip olan herkes</strong> yapın).
+              </p>
+              <a :href="cvPreviewUrl" target="_blank" rel="noopener" class="btn btn-ghost small-btn">
+                <i class="ri-external-link-line" aria-hidden="true"></i> Bağlantıyı test et
+              </a>
+            </template>
+          </div>
         </template>
 
         <p v-if="settings?.cv?.url" class="muted small">
-          Yayındaki CV: <a :href="settings.cv.url" target="_blank" rel="noopener">bağlantıyı aç</a>
+          Yayındaki CV:
+          <a :href="normalizeCvUrl(settings.cv.url)" target="_blank" rel="noopener">bağlantıyı aç</a>
         </p>
       </section>
 

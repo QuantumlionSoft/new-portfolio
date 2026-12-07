@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {FALLBACK_SECTIONS} from '~/utils/fallback-content';
+import {normalizeCvUrl} from '~/utils/cv-url';
 
 interface Section { id: string; label: string; body: string; sort_order: number }
 interface ContentResponse { sections: Section[]; settings: Record<string, any> }
@@ -14,9 +15,14 @@ const {data} = await useFetch<ContentResponse>('/api/content', {
 const settings = computed(() => data.value?.settings || {});
 const cvUrl = computed(() => {
   const cv = settings.value?.cv;
-  if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) return cv.url;
+  if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) {
+    // Drive "görüntüle" linkleri indirme linkine çevrilir.
+    return normalizeCvUrl(cv.url) || '/assets/Kaan_Ergun_CV.pdf';
+  }
   return '/assets/Kaan_Ergun_CV.pdf';
 });
+/** Drive linklerinde `download` niteliği işe yaramaz; görüntüleyici yeni sekmede açılır. */
+const cvIsExternal = computed(() => /^https?:\/\//.test(cvUrl.value));
 const themeMode = computed(() => (settings.value?.theme?.mode === 'light' ? 'light' : 'dark'));
 
 /** Supabase'den gelen (sunucuda sanitize edilmiş) içerik; yoksa statik yedek. */
@@ -101,7 +107,10 @@ onMounted(async () => {
       </nav>
 
       <div class="sb-bottom">
-        <a :href="cvUrl" download class="btn btn-primary btn-block">
+        <a :href="cvUrl" :download="cvIsExternal ? undefined : true"
+           :target="cvIsExternal ? '_blank' : undefined"
+           :rel="cvIsExternal ? 'noopener' : undefined"
+           class="btn btn-primary btn-block">
           <i class="ri-download-2-line"></i> CV İndir
         </a>
         <div class="sb-social">

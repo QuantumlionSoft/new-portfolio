@@ -1,5 +1,6 @@
 // Bölüm listesi ve ayarların sunucu tarafı okuma yardımcıları
 import sanitizeHtml from 'sanitize-html';
+import {normalizeCvUrl} from '~/utils/cv-url';
 
 export const SECTION_LABELS: Record<string, string> = {
   hakkimda: 'Hakkımda',
@@ -71,6 +72,9 @@ export async function fetchSettings(): Promise<Record<string, any>> {
 /** CV bağlantısını çözer. */
 export function resolveCv(settings: Record<string, any>): string {
   const cv = settings?.cv;
-  if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) return cv.url;
+  if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) {
+    // Panelden Drive "görüntüle" linki kaydedilmiş olsa bile indirilebilir adres üretilir.
+    return normalizeCvUrl(cv.url) || '/assets/Kaan_Ergun_CV.pdf';
+  }
   return '/assets/Kaan_Ergun_CV.pdf';
 }

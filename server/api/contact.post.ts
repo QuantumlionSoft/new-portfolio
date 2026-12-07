@@ -35,7 +35,14 @@ export default defineEventHandler(async (event) => {
   if (message.length < 10)
     throw createError({statusCode: 400, statusMessage: 'Mesajınız en az 10 karakter olmalı.'});
 
-  const {error} = await supabaseServer().from('contact_messages').insert({name, email, subject, message});
+  // Kayıt, RLS'i güvenli biçimde aşan SECURITY DEFINER fonksiyonuyla yapılır;
+  // böylece yeni kaydın kimliği de döner.
+  const {data: insertedId, error} = await supabaseServer().rpc('submit_contact_message', {
+    p_name: name,
+    p_email: email,
+    p_subject: subject,
+    p_message: message
+  });
   if (error) {
     console.error('[contact] Supabase hatası:', error.message);
     throw createError({statusCode: 502, statusMessage: 'Mesaj şu anda kaydedilemedi. Lütfen tekrar deneyin.'});
@@ -45,45 +52,17 @@ export default defineEventHandler(async (event) => {
   // İlk gönderimde FormSubmit alıcı adrese bir onay bağlantısı yollar; linke bir kez
   // tıklandıktan sonra tüm mesajlar otomatik e-postalanır.
   // Mail gitmese bile mesaj Supabase'e kaydedildiği için burada hata fırlatılmaz.
-  await notifyByEmail({name, email, subject, message});
+  const delivered = await sendContactNotification({name, email, subject, message});
 
-  return {saved: true};
-});
-
-/** Mesajı e-posta olarak iletir; başarısızlık kullanıcıyı etkilemez. */
-async function notifyByEmail(payload: {
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-}): Promise<void> {
-  const config = useRuntimeConfig();
-  const to = config.contactEmail;
-  if (!to) return;
-
-  const time = new Date().toLocaleString('tr-TR', {timeZone: 'Europe/Istanbul'});
-
-  try {
-    const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(to)}`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-      body: JSON.stringify({
-        _subject: `[Portfolyo] ${payload.subject} — ${payload.name}`,
-        _template: 'table',
-        _captcha: 'false',
-        _replyto: payload.email,
-        name: payload.name,
-        email: payload.email,
-        konu: payload.subject,
-        mesaj: payload.message,
-        tarih: time
-      }),
-      signal: AbortSignal.timeout(8000)
+  // Teslim sonucu mesaja işlenir: panelde "mail gitti/gitmedi" olarak görünür.
+  if (insertedId) {
+    const {error: statusError} = await supabaseServer().rpc('set_contact_mail_status', {
+      p_id: insertedId,
+      p_ok: delivered.ok,
+      p_error: delivered.ok ? null : delivered.error ?? 'bilinmeyen hata'
     });
-    if (!res.ok) {
-      console.error('[contact] FormSubmit yanıtı:', res.status, await res.text().catch(() => ''));
-    }
-  } catch (e) {
-    console.error('[contact] E-posta gönderilemedi:', (e as Error).message);
+    if (statusError) console.error('[contact] mail durumu yazılamadı:', statusError.message);
   }
-}
+
+  return {saved: true, mailed: delivered.ok, mailError: delivered.ok ? null : delivered.error ?? null};
+});
