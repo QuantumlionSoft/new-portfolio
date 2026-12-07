@@ -260,7 +260,7 @@ async function runCvDiagnostics() {
 
     const resolved = '/api/cv';
     try {
-      const head = await fetch(resolved, {method: 'HEAD'});
+      const head = await fetch(resolved, {method: 'HEAD', cache: 'no-store'});
       out.push({
         label: 'CV dosyası erişimi',
         ok: head.ok,
@@ -269,6 +269,27 @@ async function runCvDiagnostics() {
     } catch (e: any) {
       out.push({label: 'CV dosyası erişimi', ok: false, detail: e.message});
     }
+
+    // Yayındaki dosyanın İÇERİĞİ: boyut + SHA-256 parmak izi.
+    // Yeni CV "görünmüyor" dendiğinde ilk bakılacak kanıt burasıdır.
+    const parmak = await cvFingerprint(url);
+    out.push({
+      label: 'Yayındaki PDF içeriği',
+      ok: !!parmak,
+      detail: parmak
+        ? `${(parmak.size / 1024).toFixed(0)} kB · SHA-256 ${parmak.sha.slice(0, 16)}… · ${url.split('/').pop()}`
+        : 'Dosya okunamadı — depolama erişimi ya da adres hatalı'
+    });
+
+    // Bucket'ta birden çok PDF varsa hangisinin yayında olduğu karışabilir.
+    const {data: dosyalar} = await sb.storage.from('cv').list('', {limit: 100});
+    const adlar = (dosyalar || []).map((f: any) => f.name);
+    const yayindakiAd = decodeURIComponent(url.split('/').pop() || '');
+    out.push({
+      label: 'Depodaki CV dosyaları',
+      ok: !!(adlar.length && yayindakiAd && adlar.includes(yayindakiAd)),
+      detail: adlar.length ? `${adlar.length} dosya: ${adlar.join(', ')}` : 'Bucket boş'
+    });
   } catch (e: any) {
     out.push({label: 'Teşhis', ok: false, detail: e.message || 'Bilinmeyen hata'});
   } finally {
@@ -356,6 +377,29 @@ function pickCv(event: Event) {
   uploadLog.value = `Seçildi: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB) — "Yükle ve yayınla"ya basın.`;
 }
 
+/**
+ * Yayındaki PDF'in özetini (boyut + SHA-256) üretir.
+ * Aynı isimli/aynı boyutlu dosyaların ayırt edilebilmesi için içerik parmak izi şart.
+ */
+async function cvFingerprint(url: string): Promise<{size: number; sha: string} | null> {
+  if (!url) return null;
+  const isBlob = url.startsWith('blob:');
+  try {
+    const res = await fetch(isBlob ? url : normalizeCvUrl(url), {cache: 'no-store'});
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    const digest = await crypto.subtle.digest('SHA-256', buf);
+    const sha = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    return {size: buf.byteLength, sha};
+  } catch {
+    return null;
+  } finally {
+    if (isBlob) URL.revokeObjectURL(url);
+  }
+}
+
 async function uploadCv() {
   if (!cvFile.value) { notify('Önce bir PDF seçin.', 'err'); return; }
   busy.value = true;
@@ -365,6 +409,25 @@ async function uploadCv() {
     uploadLog.value = adimlar.join(' → ');
   };
   try {
+    // -1) Seçilen dosyanın içeriği yayındakiyle aynı mı?
+    //     Bu durumda site "yenilenmedi" gibi görünür ama aslında DOSYA DEĞİŞMEMİŞTİR.
+    const oncekiUrl = settings.value?.cv?.url || '';
+    const [onceki, secilen] = await Promise.all([
+      cvFingerprint(oncekiUrl),
+      cvFingerprint(URL.createObjectURL(cvFile.value))
+    ]);
+    if (onceki && secilen) {
+      ekle(`seçilen: ${(secilen.size / 1024).toFixed(0)} kB · ${secilen.sha.slice(0, 12)}`);
+      ekle(`yayındaki: ${(onceki.size / 1024).toFixed(0)} kB · ${onceki.sha.slice(0, 12)}`);
+      if (secilen.sha === onceki.sha) {
+        throw new Error(
+          'Seçtiğiniz PDF, şu an yayında olan CV ile BİREBİR AYNI (içerik parmak izi eşleşti). ' +
+          'Yükleme başarılı olsa bile sitede değişiklik görünmez. ' +
+          'Lütfen güncel CV dosyasını seçtiğinizden emin olun.'
+        );
+      }
+    }
+
     // 0) Oturum gerçekten geçerli mi?
     const {data: userData, error: userErr} = await sb.auth.getUser();
     if (userErr || !userData?.user) {
@@ -406,8 +469,19 @@ async function uploadCv() {
     // 3) Ayarı kaydet
     const {data} = sb.storage.from('cv').getPublicUrl(path);
     const cvSetting = {mode: 'file', name: cvFile.value.name, url: data.publicUrl};
+    const yeniTohum = secilen?.sha.slice(0, 12);
     await saveSetting(sb, 'cv', cvSetting);
     ekle('ayar kaydedildi');
+
+    // 3b) Gerçekten yayına geçti mi? Yüklenen adresi okuyup parmak izini doğrula.
+    const dogrulanan = await cvFingerprint(data.publicUrl);
+    if (!dogrulanan) {
+      ekle('UYARI: yeni dosya adresi okunamadı (depolama erişimi?)');
+    } else if (yeniTohum && dogrulanan.sha.slice(0, 12) === yeniTohum) {
+      ekle(`yayındaki dosya doğrulandı: ${(dogrulanan.size / 1024).toFixed(0)} kB · ${dogrulanan.sha.slice(0, 12)}`);
+    } else {
+      ekle(`UYARI: yayındaki dosya farklı görünüyor (${dogrulanan.sha.slice(0, 12)})`);
+    }
 
     // 4) İçerik bağlantıları
     for (const id of Object.keys(sections)) {
@@ -424,6 +498,22 @@ async function uploadCv() {
     cvUrl.value = data.publicUrl;
     cvName.value = cvSetting.name;
     cvFile.value = null;
+
+    // 5) Eski CV dosyalarını temizle: bucket'ta yalnızca güncel PDF kalsın,
+    //    böylece "hangi dosya yayında?" sorusu bir daha karışmaz.
+    try {
+      const {data: liste, error: listErr} = await sb.storage.from('cv').list('', {limit: 100});
+      if (!listErr) {
+        const eski = (liste || []).map((f: any) => f.name).filter((n: string) => n && n !== path);
+        if (eski.length) {
+          const {error: delErr} = await sb.storage.from('cv').remove(eski);
+          ekle(delErr ? `eski dosyalar silinemedi (${eski.length})` : `${eski.length} eski dosya silindi`);
+        }
+      }
+    } catch {
+      ekle('eski dosya temizliği atlandı');
+    }
+
     ekle('TAMAM');
     notify('CV yüklendi ve yayınlandı.');
   } catch (e: any) {
@@ -693,7 +783,11 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
           <li>PDF dosyanızı seçin — hemen altında dosya adı ve boyutu görünür.</li>
           <li><strong>Yükle ve yayınla</strong> düğmesine basın.</li>
           <li>Altında adım adım ilerleme görünür; sonda <em>TAMAM</em> yazmalı.</li>
-          <li>Yükleme bitince sitede <code>/api/cv</code> adresi yeni dosyayı açar.</li>
+          <li>Yükleme bitince sitede <code>/api/cv</code> adresi yeni dosyayı açar (eski PDF’ler temizlenir).</li>
+          <li>
+            Dosya içeriği eskisiyle birebir aynıysa yükleme <strong>bilerek durdurulur</strong> ve
+            “aynı içerik” uyarısı yazar — bu durumda site doğru çalışıyordur, CV değişmemiştir.
+          </li>
         </ol>
         <label>Kaynak
           <select v-model="cvMode" @change="touch">
@@ -750,7 +844,21 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
         <p v-if="settings?.cv?.url" class="muted small">
           Yayındaki CV:
           <a :href="normalizeCvUrl(settings.cv.url)" target="_blank" rel="noopener">bağlantıyı aç</a>
+          <span v-if="settings?.cv?.mode === 'file'" class="cv-live-note">
+            — sitedeki “CV’yi Görüntüle” butonu bu dosyaya gider.
+          </span>
         </p>
+
+        <div class="cv-same-warn">
+          <i class="ri-information-line" aria-hidden="true"></i>
+          <span>
+            <strong>“Yükledim ama site değişmedi”</strong> oluyorsa: seçtiğiniz PDF, o an yayında
+            olanla <strong>aynı içerikte</strong> demektir. Yükleme sırasında iki dosyanın içerik
+            parmak izi (SHA-256) karşılaştırılır ve aynıysa yükleme durdurulup burada neden
+            yazılır. Emin değilseniz aşağıdaki <strong>Teşhis et</strong> düğmesiyle yayındaki
+            dosyanın parmak izini görebilirsiniz.
+          </span>
+        </div>
 
         <div class="cv-diag">
           <button type="button" class="btn btn-ghost small-btn" :disabled="diagBusy" @click="runCvDiagnostics">

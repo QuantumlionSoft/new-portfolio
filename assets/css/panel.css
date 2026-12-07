@@ -259,3 +259,15 @@ a { color: var(--text); }
   padding: .05rem .3rem; border-radius: 4px; background: var(--bg);
   border: 1px solid var(--line);
 }
+
+/* "Yükledim ama değişmedi" açıklaması */
+.cv-same-warn {
+  display: flex; gap: .55rem; align-items: flex-start;
+  margin: 0 0 1.25rem; padding: .8rem .95rem; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  font-size: .82rem; line-height: 1.6; color: var(--muted);
+}
+.cv-same-warn i { color: var(--accent); font-size: 1.05rem; line-height: 1.4; flex: 0 0 auto; }
+.cv-same-warn strong { color: var(--text); }
+.cv-live-note { color: var(--muted); }
