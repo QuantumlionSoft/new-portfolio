@@ -40,5 +40,50 @@ export default defineEventHandler(async (event) => {
     console.error('[contact] Supabase hatası:', error.message);
     throw createError({statusCode: 502, statusMessage: 'Mesaj şu anda kaydedilemedi. Lütfen tekrar deneyin.'});
   }
+
+  // E-posta bildirimi: FormSubmit (kayıt/API anahtarı gerektirmez).
+  // İlk gönderimde FormSubmit alıcı adrese bir onay bağlantısı yollar; linke bir kez
+  // tıklandıktan sonra tüm mesajlar otomatik e-postalanır.
+  // Mail gitmese bile mesaj Supabase'e kaydedildiği için burada hata fırlatılmaz.
+  await notifyByEmail({name, email, subject, message});
+
   return {saved: true};
 });
+
+/** Mesajı e-posta olarak iletir; başarısızlık kullanıcıyı etkilemez. */
+async function notifyByEmail(payload: {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}): Promise<void> {
+  const config = useRuntimeConfig();
+  const to = config.contactEmail;
+  if (!to) return;
+
+  const time = new Date().toLocaleString('tr-TR', {timeZone: 'Europe/Istanbul'});
+
+  try {
+    const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(to)}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+      body: JSON.stringify({
+        _subject: `[Portfolyo] ${payload.subject} — ${payload.name}`,
+        _template: 'table',
+        _captcha: 'false',
+        _replyto: payload.email,
+        name: payload.name,
+        email: payload.email,
+        konu: payload.subject,
+        mesaj: payload.message,
+        tarih: time
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) {
+      console.error('[contact] FormSubmit yanıtı:', res.status, await res.text().catch(() => ''));
+    }
+  } catch (e) {
+    console.error('[contact] E-posta gönderilemedi:', (e as Error).message);
+  }
+}

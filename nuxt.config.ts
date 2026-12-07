@@ -3,7 +3,9 @@ import {defineNuxtConfig} from 'nuxt/config';
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://zqwsfdsejuxdvvwkbewp.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY =
   process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_U69Ffdi0wO6xvtTZpfmrJA_r0M-cVwT';
-const SITE_URL = process.env.SITE_URL || 'https://new-portfolio-quantumsprings-projects.vercel.app';
+const SITE_URL = process.env.SITE_URL || 'https://quantumlionsoft.vercel.app';
+// İletişim formu bildirimlerinin gideceği adres (FormSubmit ile e-posta atılır).
+const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'kaanergun78@gmail.com';
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
@@ -56,6 +58,7 @@ export default defineNuxtConfig({
   css: ['~/assets/css/styles.css', '~/assets/css/panel.css'],
 
   runtimeConfig: {
+    contactEmail: CONTACT_EMAIL,
     public: {
       siteUrl: SITE_URL,
       supabaseUrl: SUPABASE_URL,
