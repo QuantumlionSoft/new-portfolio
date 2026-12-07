@@ -374,7 +374,16 @@ function pickCv(event: Event) {
   }
   cvFile.value = file;
   cvName.value = file.name;
-  uploadLog.value = `Seçildi: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB) — "Yükle ve yayınla"ya basın.`;
+  // Dosyanın kendi değiştirilme tarihi: eski bir PDF seçildiyse hemen görünsün.
+  const tarih = file.lastModified ? new Date(file.lastModified).toLocaleString('tr-TR') : 'bilinmiyor';
+  uploadLog.value =
+    `Seçildi: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB, dosya tarihi: ${tarih}) — "Yükle ve yayınla"ya basın.`;
+  if (file.lastModified) {
+    const gun = (Date.now() - file.lastModified) / 86400000;
+    if (gun > 30) {
+      uploadLog.value += `\nDikkat: bu dosya ${Math.round(gun)} gün önce değiştirilmiş. Güncel CV'yi seçtiğinizden emin olun.`;
+    }
+  }
 }
 
 /**
