@@ -40,7 +40,7 @@ useHead({
           '@type': 'Person',
           name: 'Kaan Ergün',
           jobTitle: 'Full Stack Yazılım Geliştirici',
-          sameAs: ['https://github.com/QuantumlionSoft', 'https://www.linkedin.com/in/kaanergun'],
+          sameAs: ['https://github.com/QuantumlionSoft', 'https://www.linkedin.com/in/quantumlionsoft/'],
           knowsAbout: ['Python', 'Django', 'JavaScript', 'React', 'Vue.js', 'Nuxt 3', 'Veri Analitiği', 'Makine Öğrenmesi']
         }
       })
@@ -106,7 +106,7 @@ onMounted(async () => {
         </a>
         <div class="sb-social">
           <a href="https://github.com/QuantumlionSoft" target="_blank" rel="noopener" aria-label="GitHub"><i class="ri-github-fill"></i></a>
-          <a href="https://www.linkedin.com/in/kaanergun" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="ri-linkedin-fill"></i></a>
+          <a href="https://www.linkedin.com/in/quantumlionsoft/" target="_blank" rel="noopener" aria-label="LinkedIn"><i class="ri-linkedin-fill"></i></a>
           <a href="mailto:kaanergun78@gmail.com" aria-label="E-posta"><i class="ri-mail-fill"></i></a>
           <a href="https://wa.me/905326462955" target="_blank" rel="noopener" aria-label="WhatsApp"><i class="ri-whatsapp-fill"></i></a>
         </div>
