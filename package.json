@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "dependencies": {
+    "sanitize-html": "^2.17.0",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "scripts": {
+    "build": "esbuild admin/panel.js --bundle --minify --define:process.env.NODE_ENV=\\\"production\\\" --define:__VUE_OPTIONS_API__=true --define:__VUE_PROD_DEVTOOLS__=false --define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false --outfile=admin/panel.bundle.js && esbuild portfolio.js --bundle --minify --outfile=portfolio.bundle.js && node scripts/stage.cjs",
+    "start": "node server.cjs",
+    "dev": "npm run build && npm start"
+  }
+}

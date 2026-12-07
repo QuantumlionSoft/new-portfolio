@@ -1,0 +1,17 @@
+.panel{width:min(100% - 2rem,900px);margin:3rem auto}.panel header{margin-bottom:2rem}.panel h1{font-size:clamp(2rem,5vw,3.5rem);line-height:1.2;margin:.4rem 0}.panel header a,.panel label>span{color:var(--muted)}.panel form,.panel fieldset,.panel #editor{padding:1.25rem;border:1px solid var(--line);border-radius:16px;background:var(--card);margin-bottom:1rem}.panel fieldset{min-width:0}.panel legend{padding:0 .5rem;font-weight:600}.panel label{display:block;margin-bottom:.8rem}.panel input,.panel textarea,.panel select{display:block;width:100%;border:1px solid var(--line-2);background:var(--bg);border-radius:9px;padding:.65rem;color:var(--text);font:inherit}.panel textarea{resize:vertical}.panel nav,.actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem}.panel nav button,.panel fieldset button{padding:.45rem .75rem;border:1px solid var(--line-2);border-radius:8px}.panel nav [aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}.panel form p,#status{margin-top:1rem;color:var(--muted)}
+.panel{width:min(calc(100% - 2rem),1080px)}
+.panel header{border-bottom:1px solid var(--line);padding-bottom:1.4rem}
+.panel-meta{display:flex;align-items:center;gap:.75rem 1rem;flex-wrap:wrap;margin-top:1rem;font-size:.875rem}
+.panel-meta span{background:var(--card-2);border:1px solid var(--line);border-radius:99px;color:var(--muted);padding:.3rem .65rem}
+.panel form{max-width:520px}
+.panel #editor h2{margin-bottom:1rem;font:600 1.35rem var(--display)}
+.panel nav{padding:.4rem;border:1px solid var(--line);border-radius:12px;background:var(--card);gap:.35rem}
+.panel nav button{border-color:transparent}
+.panel nav [aria-pressed=true]{background:var(--card-2);color:var(--text);border-color:var(--line-2)}
+.record{border:1px solid var(--line);border-radius:10px;background:var(--bg-2);margin-bottom:.65rem}
+.record summary{padding:.7rem .9rem;cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.record-number{margin:0 .65rem;color:var(--muted);font:500 .72rem var(--mono)}
+.record-body{padding:1rem;border-top:1px solid var(--line)}
+.record-body button{font-size:.85rem;color:var(--muted);padding:.4rem .65rem;border:1px solid var(--line-2);border-radius:8px}
+.panel .actions{position:sticky;bottom:0;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:.65rem;z-index:2}
+@media(max-width:560px){.panel{margin:1.5rem auto}.panel #editor,.panel form{padding:.85rem}.panel nav button{font-size:.85rem;padding:.4rem .55rem}.panel .actions .btn{flex:1;white-space:normal}}
