@@ -1,4 +1,4 @@
-// HTML içindeki sabit CV bağlantılarını güncel CV adresine taşır.
+// HTML içindeki CV bağlantılarını güncel adrese taşır.
 // Hem sunucu (sanitize sonrası) hem istemci (yedek içerik) tarafında kullanılır.
 
 /**
@@ -6,7 +6,7 @@
  * Panelden gelen içerikte baştaki "/" zamanla düşebiliyor, ikisi de yakalanır.
  */
 const OLD_CV_HREF =
-  '(?:\\.?/?assets\\/Kaan_Ergun_CV\\.pdf|https:\\/\\/drive\\.google\\.com\\/[^"]*)';
+  '(?:\\.?/?assets\\/Kaan_Ergun_CV\\.pdf|https:\\/\\/drive\\.google\\.com\\/[^"]*|/api/cv)';
 
 /** Tek bir <a …> etiketinin niteliklerini ayrıştırıp yeniden kurar. */
 function rewriteTag(tag: string, cvUrl: string): string {
@@ -34,3 +34,9 @@ export function applyCvLink(html: string, cvUrl: string): string {
   const re = new RegExp(`<a\\b[^>]*href="${OLD_CV_HREF}"[^>]*>`, 'gi');
   return html.replace(re, (tag) => rewriteTag(tag, cvUrl));
 }
+
+/**
+ * Tarayıcı önbelleğine takılmayan, her istekte güncel CV'yi çözen adres.
+ * `/api/cv` 302 ile gerçek dosyaya yönlendirir.
+ */
+export const CV_ENTRY_PATH = '/api/cv';

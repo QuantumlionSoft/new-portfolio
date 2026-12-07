@@ -192,7 +192,11 @@ async function saveAll() {
       cvSetting = {mode: 'link', url};
       cvUrl.value = url;
     } else if (cvMode.value === 'file') {
-      cvSetting = {mode: 'file', name: cvName.value, url: settings.value?.cv?.url || ''};
+      // Yüklenmiş dosyanın adresi korunur; boşsa kayıt yapılmaz (aksi halde eski CV'ye döner).
+      const mevcut = settings.value?.cv;
+      const url = mevcut?.mode === 'file' ? mevcut?.url || '' : '';
+      if (!url) throw new Error('Önce CV sekmesinden bir PDF yükleyin.');
+      cvSetting = {mode: 'file', name: cvName.value || mevcut?.name, url};
     } else {
       cvSetting = {mode: 'default'};
     }
