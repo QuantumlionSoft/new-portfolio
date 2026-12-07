@@ -15,9 +15,11 @@ const {data} = await useFetch<ContentResponse>('/api/content', {
 
 const settings = computed(() => data.value?.settings || {});
 const cvUrl = computed(() => {
+  // Sunucu çözümlemesi (drive linki → indirme adresi) hazır gelir; yoksa yerelde hesapla.
+  const resolved = settings.value?.resolvedCvUrl as string | undefined;
+  if (resolved) return resolved;
   const cv = settings.value?.cv;
   if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) {
-    // Drive "görüntüle" linkleri indirme linkine çevrilir.
     return normalizeCvUrl(cv.url) || '/assets/Kaan_Ergun_CV.pdf';
   }
   return '/assets/Kaan_Ergun_CV.pdf';

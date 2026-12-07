@@ -6,7 +6,7 @@
  * Panelden gelen içerikte baştaki "/" zamanla düşebiliyor, ikisi de yakalanır.
  */
 const OLD_CV_HREF =
-  '(?:\\.?\\/?assets\\/Kaan_Ergun_CV\\.pdf|https:\\/\\/drive\\.google\\.com\\/[^"]*)';
+  '(?:\\.?/?assets\\/Kaan_Ergun_CV\\.pdf|https:\\/\\/drive\\.google\\.com\\/[^"]*)';
 
 /** Tek bir <a …> etiketinin niteliklerini ayrıştırıp yeniden kurar. */
 function rewriteTag(tag: string, cvUrl: string): string {

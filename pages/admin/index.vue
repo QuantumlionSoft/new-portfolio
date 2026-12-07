@@ -4,6 +4,7 @@ import {useSupabase} from '~/composables/useSupabase';
 import {SECTION_IDS, SECTION_LABELS, getSections, saveSections, getSettings, saveSetting} from '~/utils/admin/content';
 import {signIn, signUp, signOut, currentProfile, onAuthChange} from '~/utils/admin/auth';
 import {normalizeCvUrl, isValidCvUrl} from '~/utils/cv-url';
+import {applyCvLink} from '~/utils/cv-link-html';
 
 definePageMeta({ssr: false, layout: false});
 useHead({
@@ -181,7 +182,6 @@ async function saveAll() {
   if (!isAdmin.value) return;
   busy.value = true;
   try {
-    await saveSections(sb, {...sections});
     let cvSetting: any;
     if (cvMode.value === 'link') {
       const raw = cvUrl.value.trim();
@@ -197,6 +197,17 @@ async function saveAll() {
       cvSetting = {mode: 'default'};
     }
     await saveSetting(sb, 'cv', cvSetting);
+
+    // İçerik HTML'indeki eski CV bağlantıları da güncellenir; böylece birden
+    // fazla CV butonu kalırsa hepsi aynı dosyayı gösterir.
+    const cvForLinks = cvSetting.url || '/assets/Kaan_Ergun_CV.pdf';
+    for (const id of Object.keys(sections)) {
+      const html = sections[id];
+      if (typeof html !== 'string' || !html) continue;
+      const updated = applyCvLink(html, cvForLinks);
+      if (updated !== html) sections[id] = updated;
+    }
+    await saveSections(sb, {...sections});
     settings.value = {...settings.value, cv: cvSetting};
     dirty.value = false;
     notify('Değişiklikler yayınlandı.');
@@ -296,6 +307,17 @@ async function uploadCv() {
     const {data} = sb.storage.from('cv').getPublicUrl(path);
     const cvSetting = {mode: 'file', name: cvFile.value.name, url: data.publicUrl};
     await saveSetting(sb, 'cv', cvSetting);
+
+    // İçerik HTML'indeki eski CV bağlantıları da güncellenir; böylece birden
+    // fazla CV butonu kalırsa hepsi aynı dosyayı gösterir.
+    const cvForLinks = cvSetting.url || '/assets/Kaan_Ergun_CV.pdf';
+    for (const id of Object.keys(sections)) {
+      const html = sections[id];
+      if (typeof html !== 'string' || !html) continue;
+      const updated = applyCvLink(html, cvForLinks);
+      if (updated !== html) sections[id] = updated;
+    }
+    await saveSections(sb, {...sections});
     settings.value = {...settings.value, cv: cvSetting};
     cvMode.value = 'file';
     cvUrl.value = data.publicUrl;
