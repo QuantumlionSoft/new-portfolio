@@ -688,6 +688,13 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
       <!-- CV -->
       <section v-else-if="tab === 'cv'" class="card">
         <h2>CV yönetimi</h2>
+        <ol class="cv-steps">
+          <li><strong>Supabase'e PDF yükle</strong> seçeneğini seçin.</li>
+          <li>PDF dosyanızı seçin — hemen altında dosya adı ve boyutu görünür.</li>
+          <li><strong>Yükle ve yayınla</strong> düğmesine basın.</li>
+          <li>Altında adım adım ilerleme görünür; sonda <em>TAMAM</em> yazmalı.</li>
+          <li>Yükleme bitince sitede <code>/api/cv</code> adresi yeni dosyayı açar.</li>
+        </ol>
         <label>Kaynak
           <select v-model="cvMode" @change="touch">
             <option value="default">Varsayılan PDF (depodaki dosya)</option>

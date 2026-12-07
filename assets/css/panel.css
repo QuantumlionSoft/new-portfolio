@@ -247,3 +247,15 @@ a { color: var(--text); }
   font-family: var(--mono); font-size: .72rem; line-height: 1.6;
   color: var(--muted); white-space: pre-wrap; word-break: break-word;
 }
+
+/* CV adım yönergesi */
+.cv-steps {
+  margin: 0 0 1.25rem; padding-left: 1.25rem; display: grid; gap: .3rem;
+  font-size: .85rem; line-height: 1.6; color: var(--muted);
+}
+.cv-steps strong { color: var(--text); }
+.cv-steps code {
+  font-family: var(--mono); font-size: .78rem;
+  padding: .05rem .3rem; border-radius: 4px; background: var(--bg);
+  border: 1px solid var(--line);
+}
