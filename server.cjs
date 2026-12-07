@@ -1,6 +1,7 @@
 const http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path');
 const {randomBytes,createHash,timingSafeEqual}=require('node:crypto');
 const clean=require('sanitize-html');
+const {rateLimit,normalizeMessage,insertContactMessage,supabaseHealth}=require('./lib/api.cjs');
 const root=path.join(__dirname,'dist'), store=path.join(__dirname,'data','portfolio.json');
 const ids=['hakkimda','deneyim','projeler','beceriler','egitim','iletisim'];
 const types={'.txt':'text/plain; charset=utf-8','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.pdf':'application/pdf'};
@@ -21,7 +22,7 @@ async function main(){
   if(key.length<32) throw Error('Yönetici anahtarı en az 32 karakter olmalıdır.');
   let queue=Promise.resolve();
   http.createServer(async(req,res)=>{
-    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Frame-Options','SAMEORIGIN');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     const send=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data));};
     try{
       const url=new URL(req.url,'http://localhost');
@@ -52,6 +53,23 @@ async function main(){
         const task=queue.then(async()=>{const selected=cv||(await read()).cv;if(selected?.mode!=='file'&&!cv)return false;await persist({sections,cv:selected});return true;});
         queue=task.catch(()=>{});
         if(!(await task))return send(400,{error:'Önce PDF dosyası seç.'});
+        return send(200,{saved:true});
+      }
+      if(url.pathname==='/api/health'&&req.method==='GET'){
+        const sb=await supabaseHealth();
+        return send(sb.ok?200:503,{ok:sb.ok,supabase:sb.status,time:new Date().toISOString()});
+      }
+      if(url.pathname==='/api/contact'&&req.method==='POST'){
+        const limit=rateLimit(req,'contact',5,10*60*1000);
+        if(!limit.ok){
+          res.setHeader('Retry-After',String(limit.retryAfter));
+          return send(429,{error:'Çok fazla mesaj gönderildi. Lütfen birkaç dakika sonra tekrar deneyin.'});
+        }
+        let payload;try{payload=await body(req);}catch(e){return send(400,{error:e.message});}
+        const checked=normalizeMessage(payload);
+        if(checked.error)return send(400,{error:checked.error});
+        try{await insertContactMessage(checked.value);}
+        catch(e){console.error('İletişim kaydı başarısız:',e.message);return send(502,{error:'Mesaj şu anda kaydedilemedi. Lütfen tekrar deneyin.'});}
         return send(200,{saved:true});
       }
       if(!['GET','HEAD'].includes(req.method))return send(405,{});
