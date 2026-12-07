@@ -15,5 +15,22 @@ export default defineEventHandler(async (event) => {
     return 'CV şu anda yayında değil. Lütfen daha sonra tekrar deneyin.';
   }
 
+  // Yönlendirmeden önce dosyanın gerçekten erişilebilir olduğunu doğrula.
+  // Eski/silinmiş bir adrese yönlendirip 404 göstermek yerine durumu açıkça bildir.
+  if (/^https?:\/\//i.test(target)) {
+    try {
+      const head = await fetch(target, {method: 'HEAD', signal: AbortSignal.timeout(5000)});
+      if (!head.ok) {
+        setResponseStatus(event, 502);
+        setHeader(event, 'content-type', 'text/plain; charset=utf-8');
+        return `CV dosyasına ulaşılamadı (${head.status}). Panelden CV sekmesinde dosyayı yeniden yükleyin.\nAdres: ${target}`;
+      }
+    } catch (e) {
+      setResponseStatus(event, 504);
+      setHeader(event, 'content-type', 'text/plain; charset=utf-8');
+      return `CV dosyası doğrulanamadı: ${(e as Error).message}\nAdres: ${target}`;
+    }
+  }
+
   return sendRedirect(event, target, 302);
 });

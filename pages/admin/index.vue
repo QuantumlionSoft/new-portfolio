@@ -42,6 +42,7 @@ const cvMode = ref('default');
 const cvUrl = ref('');
 const cvName = ref('');
 const cvFile = ref<File | null>(null);
+const uploadLog = ref('');
 const media = ref<any[]>([]);
 const uploadName = ref('');
 const uploadFile = ref<File | null>(null);
@@ -331,48 +332,105 @@ function pickCv(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   cvFile.value = null;
-  if (!file) return;
-  if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) {
+  uploadLog.value = '';
+  if (!file) {
+    uploadLog.value = 'Dosya seçilemedi (tarayıcı dosya almadı).';
+    return;
+  }
+  // MIME bazen boş gelir; uzantıya da bakılır.
+  const pdfMi = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!pdfMi) {
+    uploadLog.value = `Reddedildi: "${file.name}" PDF değil (tür: ${file.type || 'bilinmiyor'}).`;
+    notify('Yalnızca PDF yükleyebilirsiniz.', 'err');
+    input.value = '';
+    return;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    uploadLog.value = `Reddedildi: dosya ${(file.size / 1024 / 1024).toFixed(1)} MB, sınır 10 MB.`;
     notify('Lütfen 10 MB altında bir PDF seçin.', 'err');
     input.value = '';
     return;
   }
   cvFile.value = file;
   cvName.value = file.name;
+  uploadLog.value = `Seçildi: ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB) — "Yükle ve yayınla"ya basın.`;
 }
 
 async function uploadCv() {
   if (!cvFile.value) { notify('Önce bir PDF seçin.', 'err'); return; }
   busy.value = true;
+  const adimlar: string[] = [];
+  const ekle = (t: string) => {
+    adimlar.push(t);
+    uploadLog.value = adimlar.join(' → ');
+  };
   try {
+    // 0) Oturum gerçekten geçerli mi?
+    const {data: userData, error: userErr} = await sb.auth.getUser();
+    if (userErr || !userData?.user) {
+      throw new Error('Oturum bulunamadı ya da süresi doldu. Lütfen çıkış yapıp yeniden giriş yapın.');
+    }
+    ekle(`oturum: ${userData.user.email}`);
+
+    // 1) Yükleyici gerçekten admin mi? (storage politikası buna bakıyor)
+    const {data: prof} = await sb.from('profiles').select('role').eq('id', userData.user.id).maybeSingle();
+    ekle(`rol: ${prof?.role || 'okunamadı'}`);
+    if (prof?.role !== 'owner' && prof?.role !== 'admin') {
+      throw new Error(`Bu hesabın rolü "${prof?.role || 'bilinmiyor'}" — yükleme için owner/admin olmalı.`);
+    }
+
+    // 2) Dosyayı yükle
     const path = `Kaan_Ergun_CV_${Date.now()}.pdf`;
+    ekle(`yükleniyor: ${path}`);
     const {error} = await sb.storage.from('cv').upload(path, cvFile.value, {
       contentType: 'application/pdf',
-      cacheControl: '3600',
+      cacheControl: '60',
       upsert: false
     });
-    if (error) throw error;
+    if (error) {
+      // Yaygın storage hatalarını anlaşılır biçime çevir
+      const m = error.message || String(error);
+      if (/row-level security|policy/i.test(m)) {
+        throw new Error('Depolama izni reddedildi (RLS). Oturumu yenileyip tekrar deneyin.');
+      }
+      if (/already exists|duplicate/i.test(m)) {
+        throw new Error('Aynı adlı dosya var. Birkaç saniye sonra tekrar deneyin.');
+      }
+      if (/too large|size/i.test(m)) {
+        throw new Error('Dosya boyutu sınırı aşıldı.');
+      }
+      throw new Error(`Yükleme hatası: ${m}`);
+    }
+    ekle('dosya yüklendi');
+
+    // 3) Ayarı kaydet
     const {data} = sb.storage.from('cv').getPublicUrl(path);
     const cvSetting = {mode: 'file', name: cvFile.value.name, url: data.publicUrl};
     await saveSetting(sb, 'cv', cvSetting);
+    ekle('ayar kaydedildi');
 
-    // İçerik HTML'indeki eski CV bağlantıları da güncellenir; böylece birden
-    // fazla CV butonu kalırsa hepsi aynı dosyayı gösterir.
-    const cvForLinks = '/api/cv';
+    // 4) İçerik bağlantıları
     for (const id of Object.keys(sections)) {
       const html = sections[id];
       if (typeof html !== 'string' || !html) continue;
-      const updated = applyCvLink(html, cvForLinks);
+      const updated = applyCvLink(html, '/api/cv');
       if (updated !== html) sections[id] = updated;
     }
     await saveSections(sb, {...sections});
+    ekle('içerik güncellendi');
+
     settings.value = {...settings.value, cv: cvSetting};
     cvMode.value = 'file';
     cvUrl.value = data.publicUrl;
+    cvName.value = cvSetting.name;
     cvFile.value = null;
+    ekle('TAMAM');
     notify('CV yüklendi ve yayınlandı.');
   } catch (e: any) {
-    notify('CV yüklenemedi: ' + (e.message || e), 'err');
+    const mesaj = e?.message || String(e);
+    uploadLog.value = `${adimlar.join(' → ')} → HATA: ${mesaj}`;
+    notify('CV yüklenemedi: ' + mesaj, 'err');
+    console.error('[uploadCv]', e);
   } finally {
     busy.value = false;
   }
@@ -642,10 +700,16 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
           <label>PDF dosyası (en fazla 10 MB)
             <input type="file" accept="application/pdf,.pdf" @change="pickCv" />
           </label>
-          <p v-if="cvFile || cvName" class="muted">{{ cvFile?.name || cvName }}</p>
+          <p v-if="cvFile || cvName" class="muted">
+            Seçili: <strong>{{ cvFile?.name || cvName }}</strong>
+            <span v-if="cvFile">· {{ (cvFile.size / 1024 / 1024).toFixed(2) }} MB</span>
+          </p>
+          <p v-else class="muted small">Henüz dosya seçilmedi. Yukarıdaki alandan PDF seçin.</p>
           <button class="btn btn-primary" :disabled="busy || !cvFile" @click="uploadCv">
-            <i class="ri-upload-cloud-2-line" aria-hidden="true"></i> Yükle ve yayınla
+            <i class="ri-upload-cloud-2-line" aria-hidden="true"></i>
+            {{ busy ? 'Yükleniyor…' : 'Yükle ve yayınla' }}
           </button>
+          <pre v-if="uploadLog" class="upload-log">{{ uploadLog }}</pre>
         </template>
 
         <template v-if="cvMode === 'link'">
