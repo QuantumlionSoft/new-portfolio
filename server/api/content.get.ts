@@ -1,5 +1,5 @@
 // Ana sayfa için SSR içerik uç noktası — HTML burada sanitize edilir,
-// böylece sanitize-html istemci paketine hiç girmez.
+// böylece HTML temizleyici istemci paketine hiç girmez.
 import {fetchSections, fetchSettings, sanitizeContent, resolveCv, applyCvLink} from '../utils/content';
 
 export default defineEventHandler(async () => {

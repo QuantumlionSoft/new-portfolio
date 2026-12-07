@@ -1,5 +1,5 @@
 // Bölüm listesi ve ayarların sunucu tarafı okuma yardımcıları
-import sanitizeHtml from 'sanitize-html';
+import {sanitizeHtml as temizle} from './sanitize';
 import {normalizeCvUrl} from '~/utils/cv-url';
 import {applyCvLink} from '~/utils/cv-link-html';
 
@@ -17,31 +17,7 @@ export const SECTION_IDS = Object.keys(SECTION_LABELS);
 
 /** Admin panelinden gelen HTML'i güvenli hale getirir (XSS savunması). */
 export function sanitizeContent(html: string): string {
-  return sanitizeHtml(html, {
-    allowedTags: [
-      ...sanitizeHtml.defaults.allowedTags,
-      'img', 'form', 'input', 'textarea', 'button', 'select', 'option',
-      'label', 'small', 'progress', 'figure', 'figcaption', 'video', 'source'
-    ],
-    allowedAttributes: {
-      '*': ['class', 'id', 'aria-hidden', 'aria-label', 'title', 'role', 'data-*', 'style'],
-      a: ['href', 'target', 'rel', 'download'],
-      img: ['src', 'alt', 'loading', 'width', 'height'],
-      input: ['name', 'type', 'required', 'placeholder', 'autocomplete'],
-      textarea: ['name', 'rows', 'required', 'placeholder'],
-      select: ['name'],
-      option: ['value'],
-      button: ['type'],
-      progress: ['value', 'max'],
-      video: ['src', 'controls', 'poster', 'muted', 'loop', 'playsinline'],
-      source: ['src', 'type']
-    },
-    allowedSchemes: ['https', 'mailto', 'tel', 'data'],
-    allowProtocolRelative: false,
-    transformTags: {
-      a: (tag, attribs) => ({tagName: tag, attribs: {...attribs, rel: 'noopener noreferrer'}})
-    }
-  });
+  return temizle(html || '');
 }
 
 /** Yayınlanan bölümleri sıralı getirir; Supabase'e ulaşılamazsa boş döner. */
