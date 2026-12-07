@@ -43,6 +43,9 @@ const cvUrl = ref('');
 const cvName = ref('');
 const cvFile = ref<File | null>(null);
 const uploadLog = ref('');
+const cvFiles = ref<{name: string; url: string; boyut: string; tarih: string}[]>([]);
+const listeBusy = ref(false);
+const cvYayindakiIleAyni = ref(false);
 const media = ref<any[]>([]);
 const uploadName = ref('');
 const uploadFile = ref<File | null>(null);
@@ -54,6 +57,12 @@ const isOwner = computed(() => profile.value?.role === 'owner');
 const newCount = computed(() => messages.value.filter((m) => m.status === 'new').length);
 /** Girilen CV linkinin indirilebilir karşılığını gösterir. */
 const cvPreviewUrl = computed(() => normalizeCvUrl(cvUrl.value));
+/** Yayındaki dosyanın adı (URL'nin son parçası). */
+const yayindakiAd = computed(() => {
+  const u = settings.value?.cv?.url || '';
+  if (!u) return '';
+  try { return decodeURIComponent(u.split('/').pop() || ''); } catch { return u.split('/').pop() || ''; }
+});
 const cvLinkLooksValid = computed(() => isValidCvUrl(cvUrl.value));
 const filteredMessages = computed(() =>
   messageFilter.value === 'all' ? messages.value : messages.value.filter((m) => m.status === messageFilter.value)
@@ -103,7 +112,7 @@ async function enterPanel() {
   try {
     profile.value = await currentProfile(sb);
     if (!isAdmin.value) return;
-    await Promise.all([loadContent(), loadMessages(), loadMedia()]);
+    await Promise.all([loadContent(), loadMessages(), loadMedia(), loadCvFiles()]);
   } catch (e: any) {
     notify('Veriler yüklenemedi: ' + (e.message || e), 'err');
   } finally {
@@ -349,7 +358,7 @@ async function deleteMessage(msg: any) {
 }
 
 /* ---------------- CV ---------------- */
-function pickCv(event: Event) {
+async function pickCv(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   cvFile.value = null;
@@ -384,6 +393,20 @@ function pickCv(event: Event) {
       uploadLog.value += `\nDikkat: bu dosya ${Math.round(gun)} gün önce değiştirilmiş. Güncel CV'yi seçtiğinizden emin olun.`;
     }
   }
+
+  // Seçilen dosya yayındakiyle birebir aynı mı? (arka planda, sessizce)
+  cvYayindakiIleAyni.value = false;
+  const mevcutUrl = settings.value?.cv?.url || '';
+  if (mevcutUrl) {
+    const [a, b] = await Promise.all([
+      cvFingerprint(mevcutUrl),
+      cvFingerprint(URL.createObjectURL(file))
+    ]);
+    if (a && b && a.sha === b.sha) {
+      cvYayindakiIleAyni.value = true;
+      uploadLog.value += '\nBu dosya yayındaki CV ile AYNI içerikte — yükleme gereksiz.';
+    }
+  }
 }
 
 /**
@@ -406,6 +429,97 @@ async function cvFingerprint(url: string): Promise<{size: number; sha: string} |
     return null;
   } finally {
     if (isBlob) URL.revokeObjectURL(url);
+  }
+}
+
+/** Depodaki CV dosyalarını listeler (boyut + tarih ile). */
+async function loadCvFiles() {
+  listeBusy.value = true;
+  try {
+    const {data, error} = await sb.storage.from('cv').list('', {
+      sortBy: {column: 'created_at', order: 'desc'},
+      limit: 100
+    });
+    if (error) throw error;
+    cvFiles.value = (data || [])
+      .filter((f: any) => f.name && /\.pdf$/i.test(f.name))
+      .map((f: any) => {
+        const kb = Number(f.metadata?.size || 0) / 1024;
+        const tarih = f.created_at ? new Date(f.created_at) : null;
+        return {
+          name: f.name,
+          url: sb.storage.from('cv').getPublicUrl(f.name).data.publicUrl,
+          boyut: kb ? `${kb.toFixed(0)} kB` : '—',
+          tarih: tarih ? tarih.toLocaleString('tr-TR', {dateStyle: 'short', timeStyle: 'short'}) : '—'
+        };
+      });
+  } catch (e: any) {
+    notify('Dosya listesi alınamadı: ' + (e.message || e), 'err');
+  } finally {
+    listeBusy.value = false;
+  }
+}
+
+/** Listedeki bir dosyayı tek tıkla yayına alır. */
+async function yayinla(f: {name: string; url: string}) {
+  busy.value = true;
+  try {
+    const cvSetting = {mode: 'file', name: f.name, url: f.url};
+    await saveSetting(sb, 'cv', cvSetting);
+    settings.value = {...settings.value, cv: cvSetting};
+    cvMode.value = 'file';
+    cvUrl.value = f.url;
+    cvName.value = f.name;
+    notify(`${f.name} yayına alındı.`);
+    await loadCvFiles();
+  } catch (e: any) {
+    notify('Yayınlanamadı: ' + (e.message || e), 'err');
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** Bir CV dosyasını depodan siler. Yayındaki dosya silinemez. */
+async function silCv(f: {name: string}) {
+  if (f.name === yayindakiAd.value) {
+    notify('Yayındaki CV silinemez. Önce başka bir dosyayı yayınlayın.', 'err');
+    return;
+  }
+  if (!confirm(`${f.name} silinsin mi?`)) return;
+  busy.value = true;
+  try {
+    const {error} = await sb.storage.from('cv').remove([f.name]);
+    if (error) throw error;
+    notify('Dosya silindi.');
+    await loadCvFiles();
+  } catch (e: any) {
+    notify('Silinemedi: ' + (e.message || e), 'err');
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** Harici bağlantı modunu kaydeder. */
+async function saveCvLink() {
+  if (!isAdmin.value) return;
+  const raw = cvUrl.value.trim();
+  if (!/^https?:\/\//.test(raw) || !isValidCvUrl(raw)) {
+    notify('Geçerli bir https bağlantısı girin.', 'err');
+    return;
+  }
+  busy.value = true;
+  try {
+    const url = normalizeCvUrl(raw);
+    const cvSetting = {mode: 'link', url};
+    await saveSetting(sb, 'cv', cvSetting);
+    settings.value = {...settings.value, cv: cvSetting};
+    cvMode.value = 'link';
+    cvUrl.value = url;
+    notify('CV bağlantısı yayınlandı.');
+  } catch (e: any) {
+    notify('Kaydedilemedi: ' + (e.message || e), 'err');
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -523,6 +637,8 @@ async function uploadCv() {
       ekle('eski dosya temizliği atlandı');
     }
 
+    cvYayindakiIleAyni.value = false;
+    await loadCvFiles();
     ekle('TAMAM');
     notify('CV yüklendi ve yayınlandı.');
   } catch (e: any) {
@@ -785,94 +901,113 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
       </section>
 
       <!-- CV -->
-      <section v-else-if="tab === 'cv'" class="card">
-        <h2>CV yönetimi</h2>
-        <ol class="cv-steps">
-          <li><strong>Supabase'e PDF yükle</strong> seçeneğini seçin.</li>
-          <li>PDF dosyanızı seçin — hemen altında dosya adı ve boyutu görünür.</li>
-          <li><strong>Yükle ve yayınla</strong> düğmesine basın.</li>
-          <li>Altında adım adım ilerleme görünür; sonda <em>TAMAM</em> yazmalı.</li>
-          <li>Yükleme bitince sitede <code>/api/cv</code> adresi yeni dosyayı açar (eski PDF’ler temizlenir).</li>
-          <li>
-            Dosya içeriği eskisiyle birebir aynıysa yükleme <strong>bilerek durdurulur</strong> ve
-            “aynı içerik” uyarısı yazar — bu durumda site doğru çalışıyordur, CV değişmemiştir.
-          </li>
-        </ol>
-        <label>Kaynak
-          <select v-model="cvMode" @change="touch">
-            <option value="default">Varsayılan PDF (depodaki dosya)</option>
-            <option value="file">Supabase’e PDF yükle</option>
-            <option value="link">Harici bağlantı kullan</option>
-          </select>
-        </label>
+      <section v-else-if="tab === 'cv'" class="cv-page">
+        <!-- Yayındaki CV kartı -->
+        <div class="cv-hero">
+          <div class="cv-hero-main">
+            <span class="cv-hero-label"><i class="ri-live-line" aria-hidden="true"></i> Yayındaki CV</span>
+            <template v-if="settings?.cv?.url">
+              <strong class="cv-hero-name">{{ yayindakiAd || 'CV dosyası' }}</strong>
+              <a :href="normalizeCvUrl(settings.cv.url)" target="_blank" rel="noopener" class="cv-hero-link">
+                Sitede göründüğü gibi aç <i class="ri-external-link-line" aria-hidden="true"></i>
+              </a>
+            </template>
+            <strong v-else class="cv-hero-name">Henüz CV yayınlanmadı</strong>
+          </div>
+          <div class="cv-hero-actions">
+            <a href="/api/cv" target="_blank" rel="noopener" class="btn btn-ghost small-btn">
+              <i class="ri-open-in-new-line" aria-hidden="true"></i> /api/cv
+            </a>
+            <button type="button" class="btn btn-ghost small-btn" :disabled="listeBusy" @click="loadCvFiles">
+              <i class="ri-refresh-line" :class="{'spin': listeBusy}" aria-hidden="true"></i> Yenile
+            </button>
+          </div>
+        </div>
 
-        <template v-if="cvMode === 'file'">
-          <label>PDF dosyası (en fazla 10 MB)
+        <!-- Yükleme kartı -->
+        <div class="cv-card">
+          <h3><i class="ri-upload-cloud-2-line" aria-hidden="true"></i> Yeni CV yükle</h3>
+          <label class="cv-drop" :class="{'has-file': !!cvFile}">
             <input type="file" accept="application/pdf,.pdf" @change="pickCv" />
+            <i :class="cvFile ? 'ri-file-pdf-2-line' : 'ri-add-circle-line'" aria-hidden="true"></i>
+            <span v-if="!cvFile">PDF seçmek için tıklayın</span>
+            <span v-else>
+              <strong>{{ cvFile.name }}</strong>
+              <small>{{ (cvFile.size / 1024 / 1024).toFixed(2) }} MB</small>
+            </span>
           </label>
-          <p v-if="cvFile || cvName" class="muted">
-            Seçili: <strong>{{ cvFile?.name || cvName }}</strong>
-            <span v-if="cvFile">· {{ (cvFile.size / 1024 / 1024).toFixed(2) }} MB</span>
+          <p v-if="cvYayindakiIleAyni" class="cv-warn">
+            <i class="ri-error-warning-line" aria-hidden="true"></i>
+            Bu dosya yayındaki CV ile birebir aynı içerikte. Başka bir dosya seçin.
           </p>
-          <p v-else class="muted small">Henüz dosya seçilmedi. Yukarıdaki alandan PDF seçin.</p>
-          <button class="btn btn-primary" :disabled="busy || !cvFile" @click="uploadCv">
+          <button class="btn btn-primary" :disabled="busy || !cvFile || cvYayindakiIleAyni" @click="uploadCv">
             <i class="ri-upload-cloud-2-line" aria-hidden="true"></i>
             {{ busy ? 'Yükleniyor…' : 'Yükle ve yayınla' }}
           </button>
           <pre v-if="uploadLog" class="upload-log">{{ uploadLog }}</pre>
-        </template>
+        </div>
 
-        <template v-if="cvMode === 'link'">
+        <!-- Dosya listesi -->
+        <div class="cv-card">
+          <div class="row-between">
+            <h3><i class="ri-folder-open-line" aria-hidden="true"></i> Depodaki CV dosyaları</h3>
+            <span class="cv-count">{{ cvFiles.length }} dosya</span>
+          </div>
+          <p v-if="listeBusy" class="muted small">Yükleniyor…</p>
+          <p v-else-if="!cvFiles.length" class="empty">Depoda CV dosyası yok.</p>
+          <ul v-else class="cv-files">
+            <li v-for="f in cvFiles" :key="f.name" :class="{'is-live': f.name === yayindakiAd}">
+              <div class="cv-file-main">
+                <i class="ri-file-pdf-2-line" aria-hidden="true"></i>
+                <div>
+                  <strong>{{ f.name }}</strong>
+                  <small>{{ f.boyut }} · {{ f.tarih }}<span v-if="f.name === yayindakiAd" class="live-tag">yayında</span></small>
+                </div>
+              </div>
+              <div class="cv-file-actions">
+                <a :href="f.url" target="_blank" rel="noopener" class="chip" title="Önizle">
+                  <i class="ri-eye-line" aria-hidden="true"></i> Önizle
+                </a>
+                <button v-if="f.name !== yayindakiAd" type="button" class="chip" :disabled="busy"
+                        @click="yayinla(f)">
+                  <i class="ri-send-plane-line" aria-hidden="true"></i> Yayınla
+                </button>
+                <button type="button" class="chip danger" :disabled="busy" @click="silCv(f)">
+                  <i class="ri-delete-bin-line" aria-hidden="true"></i> Sil
+                </button>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Harici bağlantı -->
+        <div class="cv-card">
+          <h3><i class="ri-link" aria-hidden="true"></i> Harici bağlantı kullan</h3>
           <label>CV bağlantısı (https)
             <input v-model.trim="cvUrl" type="url" placeholder="https://…" @input="touch" />
           </label>
-
           <div v-if="cvUrl" class="cv-check" :class="{ok: cvLinkLooksValid}">
             <p v-if="!cvLinkLooksValid" class="err">
-              <i class="ri-error-warning-line" aria-hidden="true"></i>
-              Geçerli bir https bağlantısı girin.
+              <i class="ri-error-warning-line" aria-hidden="true"></i> Geçerli bir https bağlantısı girin.
             </p>
             <template v-else>
-              <p class="muted small">
-                <i class="ri-check-line" aria-hidden="true"></i>
-                Ziyaretçinin indireceği adres:
-              </p>
+              <p class="muted small"><i class="ri-check-line" aria-hidden="true"></i> Ziyaretçinin indireceği adres:</p>
               <code class="cv-resolved">{{ cvPreviewUrl }}</code>
               <p class="muted small">
-                Google Drive “Görüntüle” linkleri otomatik olarak doğrudan indirme
-                linkine çevrilir. Önizleme çalışmıyorsa dosya herkese açık değil demektir
-                (Drive’da <strong>Bağlantıya sahip olan herkes</strong> yapın).
+                Google Drive “Görüntüle” linkleri otomatik olarak doğrudan indirme linkine çevrilir.
               </p>
-              <a :href="cvPreviewUrl" target="_blank" rel="noopener" class="btn btn-ghost small-btn">
-                <i class="ri-external-link-line" aria-hidden="true"></i> Bağlantıyı test et
-              </a>
             </template>
           </div>
-        </template>
-
-        <p v-if="settings?.cv?.url" class="muted small">
-          Yayındaki CV:
-          <a :href="normalizeCvUrl(settings.cv.url)" target="_blank" rel="noopener">bağlantıyı aç</a>
-          <span v-if="settings?.cv?.mode === 'file'" class="cv-live-note">
-            — sitedeki “CV’yi Görüntüle” butonu bu dosyaya gider.
-          </span>
-        </p>
-
-        <div class="cv-same-warn">
-          <i class="ri-information-line" aria-hidden="true"></i>
-          <span>
-            <strong>“Yükledim ama site değişmedi”</strong> oluyorsa: seçtiğiniz PDF, o an yayında
-            olanla <strong>aynı içerikte</strong> demektir. Yükleme sırasında iki dosyanın içerik
-            parmak izi (SHA-256) karşılaştırılır ve aynıysa yükleme durdurulup burada neden
-            yazılır. Emin değilseniz aşağıdaki <strong>Teşhis et</strong> düğmesiyle yayındaki
-            dosyanın parmak izini görebilirsiniz.
-          </span>
+          <button class="btn btn-primary" :disabled="busy || !cvLinkLooksValid" @click="saveCvLink">
+            <i class="ri-save-3-line" aria-hidden="true"></i> Bağlantıyı yayınla
+          </button>
         </div>
 
-        <div class="cv-diag">
+        <!-- Teşhis -->
+        <div class="cv-card">
+          <h3><i class="ri-stethoscope-line" aria-hidden="true"></i> Kontrol</h3>
           <button type="button" class="btn btn-ghost small-btn" :disabled="diagBusy" @click="runCvDiagnostics">
-            <i class="ri-stethoscope-line" aria-hidden="true"></i>
-            {{ diagBusy ? 'Kontrol ediliyor…' : 'CV bağlantısını teşhis et' }}
+            {{ diagBusy ? 'Kontrol ediliyor…' : 'CV zincirini denetle' }}
           </button>
           <ul v-if="diagItems.length" class="diag-list">
             <li v-for="d in diagItems" :key="d.label" :class="d.ok ? 'ok' : 'err'">
