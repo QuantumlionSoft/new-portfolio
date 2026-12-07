@@ -1,0 +1,18 @@
+# Derlenen dosyalar (build sırasında üretilir)
+/dist/
+/admin/panel.bundle.js
+/portfolio.bundle.js
+
+# Yerel sunucu verileri ve yönetici anahtarı
+/data/portfolio.json
+/data/.admin-key
+
+# Ortam değişkenleri
+.env
+.env.*
+!.env.example
+
+# Bağımlılıklar ve editör/OS dosyaları
+/node_modules/
+.DS_Store
+*.log
