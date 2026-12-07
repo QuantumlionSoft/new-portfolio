@@ -1,18 +1,20 @@
-# Derlenen dosyalar (build sırasında üretilir)
-/dist/
-/admin/panel.bundle.js
-/portfolio.bundle.js
+# Nuxt
+.nuxt/
+.output/
+.data/
+dist/
 
-# Yerel sunucu verileri ve yönetici anahtarı
-/data/portfolio.json
-/data/.admin-key
+# bağımlılıklar
+node_modules/
 
-# Ortam değişkenleri
+# ortam
 .env
 .env.*
 !.env.example
 
-# Bağımlılıklar ve editör/OS dosyaları
-/node_modules/
+# editör / OS
 .DS_Store
 *.log
+npm-debug.log*
+.vscode/
+.idea/

@@ -1,0 +1,78 @@
+import {defineNuxtConfig} from 'nuxt/config';
+
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://zqwsfdsejuxdvvwkbewp.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY =
+  process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_U69Ffdi0wO6xvtTZpfmrJA_r0M-cVwT';
+const SITE_URL = process.env.SITE_URL || 'https://new-portfolio-quantumsprings-projects.vercel.app';
+
+export default defineNuxtConfig({
+  compatibilityDate: '2026-12-01',
+  devtools: {enabled: false},
+  ssr: true,
+
+  app: {
+    head: {
+      htmlAttrs: {lang: 'tr', 'data-theme': 'dark'},
+      title: 'Kaan Ergün | Full Stack Yazılım Geliştirici',
+      meta: [
+        {charset: 'utf-8'},
+        {name: 'viewport', content: 'width=device-width, initial-scale=1.0'},
+        {
+          name: 'description',
+          content:
+            'Kaan Ergün, Samsun’da Python, Django, React ve Vue.js ile web uygulamaları geliştiren full stack yazılım geliştirici. Projelerini, deneyimini ve CV’sini inceleyin.'
+        },
+        {name: 'robots', content: 'index, follow, max-image-preview:large'},
+        {property: 'og:type', content: 'website'},
+        {property: 'og:locale', content: 'tr_TR'},
+        {property: 'og:site_name', content: 'QuantumLion Soft'},
+        {property: 'og:title', content: 'Kaan Ergün | Full Stack Yazılım Geliştirici'},
+        {
+          property: 'og:description',
+          content:
+            'Kaan Ergün, Samsun’da Python, Django, React ve Vue.js ile web uygulamaları geliştiren full stack yazılım geliştirici.'
+        },
+        {property: 'og:image', content: `${SITE_URL}/assets/og-cover.jpg`},
+        {property: 'og:image:width', content: '1200'},
+        {property: 'og:image:height', content: '630'},
+        {name: 'twitter:card', content: 'summary_large_image'},
+        {name: 'twitter:image', content: `${SITE_URL}/assets/og-cover.jpg`},
+        {name: 'theme-color', content: '#0e0f13', media: '(prefers-color-scheme: dark)'},
+        {name: 'theme-color', content: '#f3f1ec', media: '(prefers-color-scheme: light)'}
+      ],
+      link: [
+        {rel: 'icon', type: 'image/png', href: '/assets/logo-black.png'},
+        {rel: 'preconnect', href: 'https://fonts.googleapis.com'},
+        {rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: ''},
+        {
+          rel: 'stylesheet',
+          href: 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'
+        },
+        {rel: 'stylesheet', href: 'https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css'}
+      ]
+    }
+  },
+
+  css: ['~/assets/css/styles.css', '~/assets/css/panel.css'],
+
+  runtimeConfig: {
+    public: {
+      siteUrl: SITE_URL,
+      supabaseUrl: SUPABASE_URL,
+      supabaseKey: SUPABASE_PUBLISHABLE_KEY
+    }
+  },
+
+  routeRules: {
+    '/': {swr: 60},
+    '/admin/**': {ssr: false, headers: {'X-Robots-Tag': 'noindex, nofollow'}},
+    '/assets/**': {headers: {'cache-control': 'public, max-age=31536000, immutable'}},
+    '/api/contact': {cors: false}
+  },
+
+  // İçerik Supabase'den SSR ile gelir; statik varlıklar CDN'de kalır.
+  nitro: {
+    preset: process.env.VERCEL ? 'vercel' : undefined,
+    compressPublicAssets: true
+  }
+});

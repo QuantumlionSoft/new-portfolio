@@ -1,0 +1,571 @@
+<script setup lang="ts">
+import {ref, reactive, computed, onMounted, onBeforeUnmount} from 'vue';
+import {useSupabase} from '~/composables/useSupabase';
+import {SECTION_IDS, SECTION_LABELS, getSections, saveSections, getSettings, saveSetting} from '~/utils/admin/content';
+import {signIn, signUp, signOut, currentProfile, onAuthChange} from '~/utils/admin/auth';
+
+definePageMeta({ssr: false, layout: false});
+useHead({
+  title: 'Yönetim Paneli · QuantumLion Soft',
+  meta: [{name: 'robots', content: 'noindex,nofollow'}],
+  link: [{rel: 'icon', type: 'image/png', href: '/assets/logo-black.png'}]
+});
+
+const sb = useSupabase();
+const TABS = ['icerik', 'mesajlar', 'cv', 'medya', 'ayarlar'] as const;
+const TAB_LABELS: Record<string, string> = {
+  icerik: 'İçerik', mesajlar: 'Mesajlar', cv: 'CV', medya: 'Medya', ayarlar: 'Ayarlar'
+};
+
+const booting = ref(true);
+const user = ref<any>(null);
+const profile = ref<any>(null);
+const busy = ref(false);
+const toast = reactive({text: '', kind: 'ok'});
+const email = ref('');
+const password = ref('');
+const loginError = ref('');
+const authMode = ref<'login' | 'register'>('login');
+const registerInfo = ref('');
+
+const tab = ref<string>('icerik');
+const sections = reactive<Record<string, string>>({});
+const activeSection = ref('hakkimda');
+const dirty = ref(false);
+
+const messages = ref<any[]>([]);
+const messageFilter = ref('new');
+const settings = ref<Record<string, any>>({});
+const cvMode = ref('default');
+const cvUrl = ref('');
+const cvName = ref('');
+const cvFile = ref<File | null>(null);
+const media = ref<any[]>([]);
+const uploadName = ref('');
+const uploadFile = ref<File | null>(null);
+
+let unsub: (() => void) | null = null;
+
+const isAdmin = computed(() => !!profile.value && ['owner', 'admin'].includes(profile.value.role));
+const isOwner = computed(() => profile.value?.role === 'owner');
+const newCount = computed(() => messages.value.filter((m) => m.status === 'new').length);
+const filteredMessages = computed(() =>
+  messageFilter.value === 'all' ? messages.value : messages.value.filter((m) => m.status === messageFilter.value)
+);
+
+function notify(text: string, kind = 'ok') {
+  toast.text = text;
+  toast.kind = kind;
+  setTimeout(() => { if (toast.text === text) toast.text = ''; }, 4500);
+}
+
+/* ---------------- oturum ---------------- */
+async function loadContent() {
+  const rows = await getSections(sb);
+  SECTION_IDS.forEach((id) => { sections[id] = ''; });
+  rows.forEach((row: any) => { if (SECTION_IDS.includes(row.id)) sections[row.id] = row.body; });
+  settings.value = await getSettings(sb);
+  cvMode.value = settings.value?.cv?.mode || 'default';
+  cvUrl.value = settings.value?.cv?.url || '';
+  cvName.value = settings.value?.cv?.name || '';
+  dirty.value = false;
+}
+
+async function loadMessages() {
+  const {data, error} = await sb
+    .from('contact_messages')
+    .select('*')
+    .order('created_at', {ascending: false})
+    .limit(200);
+  if (!error) messages.value = data || [];
+}
+
+async function loadMedia() {
+  const {data, error} = await sb.storage.from('media').list('', {
+    sortBy: {column: 'created_at', order: 'desc'},
+    limit: 100
+  });
+  if (error) return;
+  media.value = (data || []).map((file: any) => ({
+    ...file,
+    url: sb.storage.from('media').getPublicUrl(file.name).data.publicUrl
+  }));
+}
+
+async function enterPanel() {
+  booting.value = true;
+  try {
+    profile.value = await currentProfile(sb);
+    if (!isAdmin.value) return;
+    await Promise.all([loadContent(), loadMessages(), loadMedia()]);
+  } catch (e: any) {
+    notify('Veriler yüklenemedi: ' + (e.message || e), 'err');
+  } finally {
+    booting.value = false;
+  }
+}
+
+onMounted(async () => {
+  unsub = onAuthChange(sb, async (u: any) => {
+    user.value = u;
+    if (!u) { profile.value = null; booting.value = false; return; }
+    await enterPanel();
+  });
+  const {data} = await sb.auth.getSession();
+  if (!data.session) { booting.value = false; }
+  else { user.value = data.session.user; await enterPanel(); }
+});
+
+onBeforeUnmount(() => unsub?.());
+
+async function login() {
+  loginError.value = '';
+  if (!email.value || password.value.length < 6) {
+    loginError.value = 'E-posta ve (en az 6 karakterlik) şifre gerekli.';
+    return;
+  }
+  busy.value = true;
+  try {
+    await signIn(sb, email.value, password.value);
+    password.value = '';
+    await enterPanel();
+  } catch (e: any) {
+    loginError.value = e.message;
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function register() {
+  loginError.value = '';
+  registerInfo.value = '';
+  if (!email.value || password.value.length < 6) {
+    loginError.value = 'E-posta ve (en az 6 karakterlik) şifre gerekli.';
+    return;
+  }
+  busy.value = true;
+  try {
+    await signUp(sb, email.value, password.value);
+    registerInfo.value = 'Hesap oluşturuldu. Giriş yapılıyor…';
+    try {
+      await signIn(sb, email.value, password.value);
+      password.value = '';
+      await enterPanel();
+    } catch {
+      authMode.value = 'login';
+      loginError.value = 'Hesap oluşturuldu, şimdi giriş yapın.';
+    }
+  } catch (e: any) {
+    loginError.value = e.message;
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function logout() {
+  if (dirty.value && !confirm('Kaydedilmemiş değişiklikler var. Yine de çıkılsın mı?')) return;
+  await signOut(sb);
+  user.value = null;
+  profile.value = null;
+  dirty.value = false;
+}
+
+/* ---------------- içerik ---------------- */
+function touch() { dirty.value = true; }
+
+async function saveAll() {
+  if (!isAdmin.value) return;
+  busy.value = true;
+  try {
+    await saveSections(sb, {...sections});
+    let cvSetting: any;
+    if (cvMode.value === 'link') {
+      const url = cvUrl.value.trim();
+      if (!/^https:\/\//.test(url)) throw new Error('CV bağlantısı https:// ile başlamalı.');
+      cvSetting = {mode: 'link', url};
+    } else if (cvMode.value === 'file') {
+      cvSetting = {mode: 'file', name: cvName.value, url: settings.value?.cv?.url || ''};
+    } else {
+      cvSetting = {mode: 'default'};
+    }
+    await saveSetting(sb, 'cv', cvSetting);
+    settings.value = {...settings.value, cv: cvSetting};
+    dirty.value = false;
+    notify('Değişiklikler yayınlandı.');
+  } catch (e: any) {
+    notify(e.message || 'Kaydedilemedi.', 'err');
+  } finally {
+    busy.value = false;
+  }
+}
+
+/* ---------------- mesajlar ---------------- */
+async function setMessageStatus(msg: any, status: string) {
+  const {error} = await sb.from('contact_messages').update({status}).eq('id', msg.id);
+  if (error) { notify('Durum güncellenemedi.', 'err'); return; }
+  msg.status = status;
+  notify('Mesaj güncellendi.');
+}
+
+async function deleteMessage(msg: any) {
+  if (!confirm('Bu mesaj kalıcı olarak silinsin mi?')) return;
+  const {error} = await sb.from('contact_messages').delete().eq('id', msg.id);
+  if (error) { notify('Mesaj silinemedi.', 'err'); return; }
+  messages.value = messages.value.filter((m) => m.id !== msg.id);
+  notify('Mesaj silindi.');
+}
+
+/* ---------------- CV ---------------- */
+function pickCv(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  cvFile.value = null;
+  if (!file) return;
+  if (file.type !== 'application/pdf' || file.size > 10 * 1024 * 1024) {
+    notify('Lütfen 10 MB altında bir PDF seçin.', 'err');
+    input.value = '';
+    return;
+  }
+  cvFile.value = file;
+  cvName.value = file.name;
+}
+
+async function uploadCv() {
+  if (!cvFile.value) { notify('Önce bir PDF seçin.', 'err'); return; }
+  busy.value = true;
+  try {
+    const path = `Kaan_Ergun_CV_${Date.now()}.pdf`;
+    const {error} = await sb.storage.from('cv').upload(path, cvFile.value, {
+      contentType: 'application/pdf',
+      cacheControl: '3600',
+      upsert: false
+    });
+    if (error) throw error;
+    const {data} = sb.storage.from('cv').getPublicUrl(path);
+    const cvSetting = {mode: 'file', name: cvFile.value.name, url: data.publicUrl};
+    await saveSetting(sb, 'cv', cvSetting);
+    settings.value = {...settings.value, cv: cvSetting};
+    cvMode.value = 'file';
+    cvUrl.value = data.publicUrl;
+    cvFile.value = null;
+    notify('CV yüklendi ve yayınlandı.');
+  } catch (e: any) {
+    notify('CV yüklenemedi: ' + (e.message || e), 'err');
+  } finally {
+    busy.value = false;
+  }
+}
+
+/* ---------------- medya ---------------- */
+function pickMedia(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { notify('Yalnızca görsel yükleyebilirsiniz.', 'err'); return; }
+  if (file.size > 5 * 1024 * 1024) { notify('Görsel 5 MB’dan küçük olmalı.', 'err'); return; }
+  uploadFile.value = file;
+  uploadName.value = file.name;
+}
+
+async function uploadMedia() {
+  if (!uploadFile.value) return;
+  busy.value = true;
+  try {
+    const safe = uploadFile.value.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+    const {error} = await sb.storage.from('media').upload(safe, uploadFile.value, {
+      cacheControl: '31536000',
+      upsert: true
+    });
+    if (error) throw error;
+    uploadFile.value = null;
+    uploadName.value = '';
+    await loadMedia();
+    notify('Görsel yüklendi.');
+  } catch (e: any) {
+    notify('Yükleme başarısız: ' + (e.message || e), 'err');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function copyUrl(url: string) {
+  try {
+    await navigator.clipboard.writeText(url);
+    notify('Bağlantı kopyalandı.');
+  } catch { notify('Kopyalanamadı.', 'err'); }
+}
+
+async function removeMedia(file: any) {
+  if (!confirm(`${file.name} silinsin mi?`)) return;
+  const {error} = await sb.storage.from('media').remove([file.name]);
+  if (error) { notify('Silinemedi.', 'err'); return; }
+  await loadMedia();
+  notify('Görsel silindi.');
+}
+
+/* ---------------- ayarlar ---------------- */
+async function saveTheme(mode: 'dark' | 'light') {
+  try {
+    await saveSetting(sb, 'theme', {mode});
+    settings.value = {...settings.value, theme: {mode}};
+    notify('Tema kaydedildi.');
+  } catch { notify('Tema kaydedilemedi.', 'err'); }
+}
+
+function downloadMessages() {
+  const rows = filteredMessages.value;
+  if (!rows.length) return;
+  const esc = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['tarih', 'ad', 'e-posta', 'konu', 'mesaj', 'durum'];
+  const csv = [head.join(',')]
+    .concat(rows.map((m) => [m.created_at, m.name, m.email, m.subject, m.message, m.status].map(esc).join(',')))
+    .join('\n');
+  const blob = new Blob(['\uFEFF' + csv], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mesajlar.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function formatDate(value: string) {
+  try {
+    return new Date(value).toLocaleString('tr-TR', {dateStyle: 'medium', timeStyle: 'short'});
+  } catch { return value; }
+}
+
+const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', replied: 'Yanıtlandı', archived: 'Arşiv', all: 'Tümü'};
+</script>
+
+<template>
+  <main class="panel-page">
+    <header class="panel-hero">
+      <p class="mono">QUANTUMLION SOFT / YÖNETİM</p>
+      <h1>İçerik Yönetimi</h1>
+      <div class="panel-meta">
+        <span>Nuxt + Supabase · Güvenli oturum</span>
+        <NuxtLink to="/">↗ Portfolyoya dön</NuxtLink>
+      </div>
+    </header>
+
+    <!-- yükleniyor -->
+    <div v-if="booting" class="panel-loading">
+      <span class="spinner" aria-hidden="true"></span> Oturum kontrol ediliyor…
+    </div>
+
+    <!-- GİRİŞ -->
+    <form v-else-if="!user" class="login-card" @submit.prevent="authMode === 'login' ? login() : register()" novalidate>
+      <div class="auth-switch" role="tablist" aria-label="Giriş veya kayıt">
+        <button type="button" :class="{active: authMode === 'login'}" @click="authMode = 'login'; loginError = ''">Giriş yap</button>
+        <button type="button" :class="{active: authMode === 'register'}" @click="authMode = 'register'; loginError = ''">İlk kurulum</button>
+      </div>
+
+      <h2>{{ authMode === 'login' ? 'Yönetici girişi' : 'Site sahibi hesabı' }}</h2>
+      <p class="muted">
+        {{ authMode === 'login'
+          ? 'Supabase hesabınızla giriş yapın. Anahtar kodu gerekmez.'
+          : 'İlk kayıt olan hesap otomatik olarak site sahibi yetkisi alır.' }}
+      </p>
+
+      <label>E-posta
+        <input v-model.trim="email" type="email" autocomplete="username" required placeholder="ornek@mail.com" />
+      </label>
+      <label>Şifre
+        <input v-model="password" type="password" :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'" required minlength="6" placeholder="••••••••" />
+      </label>
+
+      <p v-if="loginError" class="err" role="alert">{{ loginError }}</p>
+      <p v-if="registerInfo" class="ok-note" role="status">{{ registerInfo }}</p>
+
+      <button class="btn btn-primary btn-block" :disabled="busy" type="submit">
+        <i :class="authMode === 'login' ? 'ri-login-box-line' : 'ri-user-add-line'" aria-hidden="true"></i>
+        {{ busy ? 'İşleniyor…' : (authMode === 'login' ? 'Giriş yap' : 'Hesabı oluştur') }}
+      </button>
+      <p v-if="authMode === 'register'" class="muted small">
+        Kayıt açıktır. İlk hesaptan sonra kayıt olanlar yalnızca görüntüleyici olur ve panele erişemez.
+      </p>
+      <p v-else class="muted small">Hesabınız yoksa “İlk kurulum” sekmesinden oluşturabilirsiniz.</p>
+    </form>
+
+    <!-- yetkisiz -->
+    <div v-else-if="!isAdmin" class="login-card">
+      <h2>Yetkisiz hesap</h2>
+      <p>{{ profile?.email || user.email }} hesabının içerik düzenleme yetkisi yok.</p>
+      <p class="muted small">Site sahibi bu hesabın rolünü “admin” yapmalı.</p>
+      <button class="btn btn-ghost btn-block" @click="logout">Çıkış yap</button>
+    </div>
+
+    <!-- PANEL -->
+    <div v-else class="workspace">
+      <div class="panel-bar">
+        <div class="who">
+          <span class="avatar-dot" aria-hidden="true"></span>
+          <div>
+            <strong>{{ profile?.display_name || user.email }}</strong>
+            <small>{{ isOwner ? 'Site sahibi' : 'Yönetici' }}</small>
+          </div>
+        </div>
+        <div class="bar-actions">
+          <span v-if="dirty" class="dirty-pill">Kaydedilmemiş değişiklik</span>
+          <button class="btn btn-primary" :disabled="busy" @click="saveAll">
+            <i class="ri-save-3-line" aria-hidden="true"></i> {{ busy ? 'Kaydediliyor…' : 'Değişiklikleri kaydet' }}
+          </button>
+          <button class="btn btn-ghost" @click="logout">Çıkış</button>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="Panel bölümleri">
+        <button v-for="t in TABS" :key="t" type="button" :class="{active: tab === t}" @click="tab = t">
+          {{ TAB_LABELS[t] }}
+          <em v-if="t === 'mesajlar' && newCount">{{ newCount }}</em>
+        </button>
+      </nav>
+
+      <p v-if="toast.text" class="toast" :class="toast.kind" role="status">{{ toast.text }}</p>
+
+      <!-- İÇERİK -->
+      <section v-if="tab === 'icerik'" class="card">
+        <div class="section-picker">
+          <button v-for="id in SECTION_IDS" :key="id" type="button"
+                  :class="{active: activeSection === id}" @click="activeSection = id">
+            {{ SECTION_LABELS[id] }}
+          </button>
+        </div>
+        <label class="editor-label">
+          <span>HTML içerik · {{ SECTION_LABELS[activeSection] }}</span>
+          <textarea v-model="sections[activeSection]" rows="20" spellcheck="false" @input="touch"
+                    :aria-label="SECTION_LABELS[activeSection] + ' içeriği'"></textarea>
+        </label>
+        <p class="muted small">
+          İçerik Nuxt sunucusunda sanitize edilir ve SSR ile basılır. Kaydettikten sonra
+          sayfayı yenileyerek sonucu görebilirsin.
+        </p>
+      </section>
+
+      <!-- MESAJLAR -->
+      <section v-else-if="tab === 'mesajlar'" class="card">
+        <div class="row-between">
+          <div class="chips-row">
+            <button v-for="f in ['new','read','replied','archived','all']" :key="f" type="button"
+                    class="chip" :class="{active: messageFilter === f}" @click="messageFilter = f">
+              {{ statusLabels[f] }}
+            </button>
+          </div>
+          <button class="btn btn-ghost small-btn" @click="downloadMessages">
+            <i class="ri-download-2-line" aria-hidden="true"></i> CSV indir
+          </button>
+        </div>
+
+        <p v-if="!filteredMessages.length" class="empty">Bu filtrede mesaj yok.</p>
+
+        <article v-for="m in filteredMessages" :key="m.id" class="message" :class="m.status">
+          <header>
+            <div>
+              <strong>{{ m.name }}</strong>
+              <a :href="'mailto:' + m.email">{{ m.email }}</a>
+            </div>
+            <div class="msg-meta">
+              <span class="tag">{{ m.subject }}</span>
+              <time>{{ formatDate(m.created_at) }}</time>
+            </div>
+          </header>
+          <p class="msg-body">{{ m.message }}</p>
+          <footer>
+            <button type="button" class="chip" @click="setMessageStatus(m, 'read')" :disabled="m.status === 'read'">Okundu</button>
+            <button type="button" class="chip" @click="setMessageStatus(m, 'replied')" :disabled="m.status === 'replied'">Yanıtlandı</button>
+            <button type="button" class="chip" @click="setMessageStatus(m, 'archived')" :disabled="m.status === 'archived'">Arşivle</button>
+            <button type="button" class="chip danger" @click="deleteMessage(m)">Sil</button>
+          </footer>
+        </article>
+      </section>
+
+      <!-- CV -->
+      <section v-else-if="tab === 'cv'" class="card">
+        <h2>CV yönetimi</h2>
+        <label>Kaynak
+          <select v-model="cvMode" @change="touch">
+            <option value="default">Varsayılan PDF (depodaki dosya)</option>
+            <option value="file">Supabase’e PDF yükle</option>
+            <option value="link">Harici bağlantı kullan</option>
+          </select>
+        </label>
+
+        <template v-if="cvMode === 'file'">
+          <label>PDF dosyası (en fazla 10 MB)
+            <input type="file" accept="application/pdf,.pdf" @change="pickCv" />
+          </label>
+          <p v-if="cvFile || cvName" class="muted">{{ cvFile?.name || cvName }}</p>
+          <button class="btn btn-primary" :disabled="busy || !cvFile" @click="uploadCv">
+            <i class="ri-upload-cloud-2-line" aria-hidden="true"></i> Yükle ve yayınla
+          </button>
+        </template>
+
+        <template v-if="cvMode === 'link'">
+          <label>CV bağlantısı (https)
+            <input v-model.trim="cvUrl" type="url" placeholder="https://…" @input="touch" />
+          </label>
+        </template>
+
+        <p v-if="settings?.cv?.url" class="muted small">
+          Yayındaki CV: <a :href="settings.cv.url" target="_blank" rel="noopener">bağlantıyı aç</a>
+        </p>
+      </section>
+
+      <!-- MEDYA -->
+      <section v-else-if="tab === 'medya'" class="card">
+        <h2>Medya kütüphanesi</h2>
+        <p class="muted small">Görseller Supabase Storage’a yüklenir ve portfolyoda doğrudan kullanılabilir.</p>
+        <div class="upload-row">
+          <input type="file" accept="image/*" @change="pickMedia" />
+          <button class="btn btn-primary" :disabled="busy || !uploadFile" @click="uploadMedia">
+            <i class="ri-upload-2-line" aria-hidden="true"></i> Yükle
+          </button>
+        </div>
+        <p v-if="uploadName" class="muted small">{{ uploadName }}</p>
+
+        <div v-if="media.length" class="media-grid">
+          <figure v-for="file in media" :key="file.name" class="media-item">
+            <img :src="file.url" :alt="file.name" loading="lazy" />
+            <figcaption>
+              <span class="filename" :title="file.name">{{ file.name }}</span>
+              <div class="media-actions">
+                <button type="button" class="chip" @click="copyUrl(file.url)">Bağlantı</button>
+                <button type="button" class="chip danger" @click="removeMedia(file)">Sil</button>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
+        <p v-else class="empty">Henüz yüklenmiş görsel yok.</p>
+      </section>
+
+      <!-- AYARLAR -->
+      <section v-else class="card">
+        <h2>Ayarlar</h2>
+        <div class="setting-row">
+          <div>
+            <strong>Varsayılan tema</strong>
+            <p class="muted small">Ziyaretçilerin ilk açılışta göreceği tema.</p>
+          </div>
+          <div class="chips-row">
+            <button class="chip" :class="{active: settings?.theme?.mode !== 'light'}" @click="saveTheme('dark')">Koyu</button>
+            <button class="chip" :class="{active: settings?.theme?.mode === 'light'}" @click="saveTheme('light')">Açık</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Hesap</strong>
+            <p class="muted small">{{ profile?.email }} · {{ isOwner ? 'Site sahibi' : 'Yönetici' }}</p>
+          </div>
+          <span class="tag">Supabase Auth</span>
+        </div>
+        <div class="setting-row">
+          <div>
+            <strong>Altyapı</strong>
+            <p class="muted small">Nuxt SSR + Supabase Postgres + Storage. Tüm yazma işlemleri RLS ile korunur.</p>
+          </div>
+          <span class="tag">RLS korumalı</span>
+        </div>
+      </section>
+    </div>
+  </main>
+</template>
