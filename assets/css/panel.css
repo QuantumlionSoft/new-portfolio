@@ -231,3 +231,11 @@ a { color: var(--text); }
 }
 .mail-test.ok { border-color: color-mix(in srgb, #157f3b 45%, var(--line)); background: color-mix(in srgb, #157f3b 8%, var(--bg)); }
 .mail-test.err { border-color: color-mix(in srgb, #d13438 45%, var(--line)); background: color-mix(in srgb, #d13438 8%, var(--bg)); }
+
+/* CV teşhis kutusu */
+.cv-diag { margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed var(--line); }
+.diag-list { list-style: none; margin: .75rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.diag-list li { display: flex; gap: .5rem; align-items: flex-start; font-size: .85rem; }
+.diag-list li.ok i { color: #157f3b; }
+.diag-list li.err i { color: #d13438; }
+.diag-list small { color: var(--muted); word-break: break-all; }

@@ -227,6 +227,50 @@ async function setMessageStatus(msg: any, status: string) {
 }
 
 const resending = ref<string | null>(null);
+
+/** CV sekmesindeki teşhis: ayar, içerik HTML'i ve dosya erişimi tek tek sınanır. */
+const diagBusy = ref(false);
+const diagItems = ref<{label: string; ok: boolean; detail: string}[]>([]);
+
+async function runCvDiagnostics() {
+  diagBusy.value = true;
+  diagItems.value = [];
+  const out: {label: string; ok: boolean; detail: string}[] = [];
+  try {
+    const {data: row} = await sb.from('site_settings').select('value').eq('key', 'cv').maybeSingle();
+    const url: string = row?.value?.url || '';
+    out.push({
+      label: 'Kayıtlı CV ayarı',
+      ok: !!url,
+      detail: url ? `${row?.value?.mode} · ${url}` : 'site_settings içinde cv kaydı yok'
+    });
+
+    const {data: secs} = await sb.from('content_sections').select('id,body');
+    const stale = (secs || []).filter((r: any) => /assets\/Kaan_Ergun_CV\.pdf|drive\.google\.com/.test(r.body || ''));
+    out.push({
+      label: "İçerik HTML'indeki eski bağlantılar",
+      ok: stale.length === 0,
+      detail: stale.length ? `Eski bağlantı var: ${stale.map((r: any) => r.id).join(', ')}` : 'Temiz — tüm CV butonları güncel adresi kullanıyor'
+    });
+
+    const resolved = url || '/assets/Kaan_Ergun_CV.pdf';
+    try {
+      const head = await fetch(resolved, {method: 'HEAD'});
+      out.push({
+        label: 'CV dosyası erişimi',
+        ok: head.ok,
+        detail: `${head.status} ${resolved}`
+      });
+    } catch (e: any) {
+      out.push({label: 'CV dosyası erişimi', ok: false, detail: e.message});
+    }
+  } catch (e: any) {
+    out.push({label: 'Teşhis', ok: false, detail: e.message || 'Bilinmeyen hata'});
+  } finally {
+    diagItems.value = out;
+    diagBusy.value = false;
+  }
+}
 const testingMail = ref(false);
 const mailTest = ref<any>(null);
 
@@ -632,6 +676,19 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
           Yayındaki CV:
           <a :href="normalizeCvUrl(settings.cv.url)" target="_blank" rel="noopener">bağlantıyı aç</a>
         </p>
+
+        <div class="cv-diag">
+          <button type="button" class="btn btn-ghost small-btn" :disabled="diagBusy" @click="runCvDiagnostics">
+            <i class="ri-stethoscope-line" aria-hidden="true"></i>
+            {{ diagBusy ? 'Kontrol ediliyor…' : 'CV bağlantısını teşhis et' }}
+          </button>
+          <ul v-if="diagItems.length" class="diag-list">
+            <li v-for="d in diagItems" :key="d.label" :class="d.ok ? 'ok' : 'err'">
+              <i :class="d.ok ? 'ri-checkbox-circle-line' : 'ri-close-circle-line'" aria-hidden="true"></i>
+              <span><strong>{{ d.label }}</strong><br /><small>{{ d.detail }}</small></span>
+            </li>
+          </ul>
+        </div>
       </section>
 
       <!-- MEDYA -->
