@@ -67,7 +67,9 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    '/': {swr: 60},
+    // Panelden yapılan düzenlemeler anında yayına yansısın diye ISR kapalı.
+    // (Kişisel portfolyo trafiğinde SSR maliyeti önemsiz.)
+    '/': {swr: false},
     '/admin/**': {ssr: false, headers: {'X-Robots-Tag': 'noindex, nofollow'}},
     '/assets/**': {headers: {'cache-control': 'public, max-age=31536000, immutable'}},
     '/api/contact': {cors: false}
