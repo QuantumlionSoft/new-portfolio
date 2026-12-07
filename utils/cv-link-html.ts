@@ -1,7 +1,12 @@
 // HTML içindeki sabit CV bağlantılarını güncel CV adresine taşır.
 // Hem sunucu (sanitize sonrası) hem istemci (yedek içerik) tarafında kullanılır.
 
-const CV_HREF = /(<a\b[^>]*href=")(?:\/assets\/Kaan_Ergun_CV\.pdf|https:\/\/drive\.google\.com\/[^"]*)/gi;
+/**
+ * Eski CV adresleri: göreli ("assets/…"), mutlak ("/assets/…") ve Drive linkleri.
+ * Panelden gelen içerikte baştaki "/" zamanla düşebiliyor, ikisi de yakalanır.
+ */
+const OLD_CV_HREF =
+  '(?:\\.?\\/?assets\\/Kaan_Ergun_CV\\.pdf|https:\\/\\/drive\\.google\\.com\\/[^"]*)';
 
 /** Tek bir <a …> etiketinin niteliklerini ayrıştırıp yeniden kurar. */
 function rewriteTag(tag: string, cvUrl: string): string {
@@ -26,9 +31,6 @@ function rewriteTag(tag: string, cvUrl: string): string {
 /** İçerikteki eski CV bağlantılarını verilen adrese çevirir. */
 export function applyCvLink(html: string, cvUrl: string): string {
   if (!html || !cvUrl) return html;
-  return html.replace(/<a\b[^>]*href="(?:\/assets\/Kaan_Ergun_CV\.pdf|https:\/\/drive\.google\.com\/[^"]*)"[^>]*>/gi, (tag) =>
-    rewriteTag(tag, cvUrl)
-  );
+  const re = new RegExp(`<a\\b[^>]*href="${OLD_CV_HREF}"[^>]*>`, 'gi');
+  return html.replace(re, (tag) => rewriteTag(tag, cvUrl));
 }
-
-export {CV_HREF};
