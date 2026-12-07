@@ -426,7 +426,6 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 @media (max-width: 560px) {
   .certs { grid-template-columns: 1fr; }
   .contact-list { grid-template-columns: 1fr; }
-  .tl-item { grid-template-columns: 1fr; gap: 12px; }
   .timeline::before { display: none; }
   .tl-head { flex-direction: column; gap: 8px; }
   .edu-card { flex-direction: column; }
@@ -458,10 +457,26 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 /* Experience: company identity, role, then supporting details. */
 .timeline { gap: 14px; }
 .timeline::before { content: none; }
-.tl-item { position: relative; display: block; }
+.tl-item { display: block; }
 .tl-card { padding: clamp(18px, 3vw, 30px); }
-.tl-logo { position: absolute; top: clamp(18px, 3vw, 30px); left: clamp(18px, 3vw, 30px); width: 46px; height: 46px; border-radius: 12px; }
-.tl-head { min-height: 46px; padding-left: 62px; align-items: center; margin-bottom: 18px; }
+
+/* Logo, kart başlığının solunda sabit bir sütunda durur.
+   Mutlak konumlandırma kullanılmaz: kart padding'i değiştiğinde logo
+   başlığın üstüne binmez (mobilde yaşanan sorun buydu). */
+.tl-top {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  column-gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+.tl-logo {
+  width: 46px; height: 46px; border-radius: 12px;
+  background: var(--stage); border: 1px solid var(--line-2);
+  display: grid; place-items: center; overflow: hidden;
+}
+.tl-logo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; display: block; }
+.tl-head { min-height: 46px; align-items: center; margin-bottom: 0; }
 .tl-head > div { display: flex; flex-direction: column; min-width: 0; }
 .tl-org { order: -1; color: var(--text); font: 650 1rem/1.4 var(--font); }
 .tl-org span { color: var(--dim); font-size: .82rem; }
@@ -482,10 +497,15 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   .skills-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 560px) {
-  .tl-head { align-items: flex-start; gap: 8px; }
+  .tl-top {
+    grid-template-columns: 42px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+  }
+  .tl-head { flex-direction: column; align-items: flex-start; gap: 8px; min-height: 42px; }
   .tl-head .pill { font-size: .7rem; }
-  .tl-logo { width: 40px; height: 40px; }
-  .tl-head { padding-left: 52px; }
+  .tl-logo { width: 42px; height: 42px; border-radius: 11px; }
+  .tl-org { font-size: .95rem; }
 }
 
 /* Dark mode: warm charcoal surfaces with an amber accent. */
