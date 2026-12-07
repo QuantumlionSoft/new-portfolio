@@ -1,6 +1,9 @@
 // Bölüm listesi ve ayarların sunucu tarafı okuma yardımcıları
 import sanitizeHtml from 'sanitize-html';
 import {normalizeCvUrl} from '~/utils/cv-url';
+import {applyCvLink} from '~/utils/cv-link-html';
+
+export {applyCvLink};
 
 export const SECTION_LABELS: Record<string, string> = {
   hakkimda: 'Hakkımda',

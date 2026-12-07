@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {FALLBACK_SECTIONS} from '~/utils/fallback-content';
 import {normalizeCvUrl} from '~/utils/cv-url';
+import {applyCvLink} from '~/utils/cv-link-html';
 
 interface Section { id: string; label: string; body: string; sort_order: number }
 interface ContentResponse { sections: Section[]; settings: Record<string, any> }
@@ -28,7 +29,8 @@ const themeMode = computed(() => (settings.value?.theme?.mode === 'light' ? 'lig
 /** Supabase'den gelen (sunucuda sanitize edilmiş) içerik; yoksa statik yedek. */
 function sectionHtml(id: string): string {
   const row = data.value?.sections?.find((s) => s.id === id);
-  return row && typeof row.body === 'string' && row.body.trim() ? row.body : FALLBACK_SECTIONS[id] || '';
+  const html = row && typeof row.body === 'string' && row.body.trim() ? row.body : FALLBACK_SECTIONS[id] || '';
+  return applyCvLink(html, cvUrl.value);
 }
 
 useHead({
