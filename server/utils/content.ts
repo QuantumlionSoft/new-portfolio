@@ -77,7 +77,8 @@ export function resolveCv(settings: Record<string, any>): string {
   const cv = settings?.cv;
   if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) {
     // Panelden Drive "görüntüle" linki kaydedilmiş olsa bile indirilebilir adres üretilir.
-    return normalizeCvUrl(cv.url) || '/assets/Kaan_Ergun_CV.pdf';
+    return normalizeCvUrl(cv.url) || '/api/cv';
   }
-  return '/assets/Kaan_Ergun_CV.pdf';
+  // Ayar okunamazsa bile yanlış (eski) dosya servis etmek yerine yönlendiriciye dön.
+  return '/api/cv';
 }

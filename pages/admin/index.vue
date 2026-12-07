@@ -204,7 +204,7 @@ async function saveAll() {
 
     // İçerik HTML'indeki eski CV bağlantıları da güncellenir; böylece birden
     // fazla CV butonu kalırsa hepsi aynı dosyayı gösterir.
-    const cvForLinks = cvSetting.url || '/assets/Kaan_Ergun_CV.pdf';
+    const cvForLinks = '/api/cv';
     for (const id of Object.keys(sections)) {
       const html = sections[id];
       if (typeof html !== 'string' || !html) continue;
@@ -257,7 +257,7 @@ async function runCvDiagnostics() {
       detail: stale.length ? `Eski bağlantı var: ${stale.map((r: any) => r.id).join(', ')}` : 'Temiz — tüm CV butonları güncel adresi kullanıyor'
     });
 
-    const resolved = url || '/assets/Kaan_Ergun_CV.pdf';
+    const resolved = '/api/cv';
     try {
       const head = await fetch(resolved, {method: 'HEAD'});
       out.push({
@@ -358,7 +358,7 @@ async function uploadCv() {
 
     // İçerik HTML'indeki eski CV bağlantıları da güncellenir; böylece birden
     // fazla CV butonu kalırsa hepsi aynı dosyayı gösterir.
-    const cvForLinks = cvSetting.url || '/assets/Kaan_Ergun_CV.pdf';
+    const cvForLinks = '/api/cv';
     for (const id of Object.keys(sections)) {
       const html = sections[id];
       if (typeof html !== 'string' || !html) continue;
