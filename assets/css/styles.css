@@ -19,7 +19,9 @@
   --accent-2: #f4dcae;
   --accent-ink: #1a1608;
   --glow: rgba(232, 196, 122, 0.10);
-  --stage: #ffffff;          /* logoların arkasındaki plaka */
+  --stage: #ffffff;          /* firma logolarının arkasındaki açık plaka */
+  --badge-bg: #1b1f27;       /* beyaz logo rozetinin koyu plakası */
+  --badge-logo-filter: none; /* rozetteki logo beyaz kalsın */
   --overlay: rgba(0, 0, 0, 0.55);
   --shadow-lg: 0 20px 40px -10px rgba(0, 0, 0, 0.50);
   --shadow-md: 0 14px 30px -12px rgba(0, 0, 0, 0.45);
@@ -41,6 +43,8 @@
   --accent-ink: #ffffff;
   --glow: rgba(28, 63, 122, 0.07);
   --stage: #f3f7fd;
+  --badge-bg: #16325f;
+  --badge-logo-filter: none;
   --overlay: rgba(13, 26, 43, 0.45);
   --shadow-lg: 0 20px 44px -16px rgba(20, 48, 92, 0.22);
   --shadow-md: 0 14px 30px -14px rgba(20, 48, 92, 0.18);
@@ -192,8 +196,9 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 }
 .photo-logo {
   position: absolute; width: 74px; right: -22px; bottom: -22px;
-  padding: 14px; background: var(--stage); border-radius: 20px; border: 1px solid var(--line-2);
-  filter: none; box-shadow: var(--shadow-lg);
+  padding: 14px; background: var(--badge-bg); border-radius: 20px;
+  border: 1px solid var(--line-2); filter: var(--badge-logo-filter);
+  box-shadow: var(--shadow-lg);
 }
 .photo-tag {
   position: absolute; display: flex; align-items: center; gap: 7px;
