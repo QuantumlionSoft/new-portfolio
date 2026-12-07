@@ -5,7 +5,8 @@
 // ?probe=1 → yönlendirme yapmaz, JSON teşhis döndürür (sorun tespiti için).
 // Bu rota HİÇBİR durumda ham 500 göstermemeli: hata olsa bile açıklamalı
 // düz metin ya da JSON döner.
-import {fetchSettings, resolveCv} from '../utils/content';
+import {fetchSettings} from '../utils/content';
+import {normalizeCvUrl} from '~/utils/cv-url';
 
 function metin(event: any, kod: number, mesaj: string) {
   setResponseStatus(event, kod);
@@ -29,7 +30,15 @@ export default defineEventHandler(async (event) => {
     const settings = await fetchSettings();
     rapor.settings_anahtarlari = Object.keys(settings);
     rapor.cv_ayari = settings?.cv ?? null;
-    target = resolveCv(settings);
+
+    // Hedefi BURADA çöz: resolveCv her zaman '/api/cv' döner (site içi
+    // butonlar için). Yönlendiricinin gerçek dosya adresine ihtiyacı var.
+    const cv = settings?.cv;
+    if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) {
+      target = normalizeCvUrl(cv.url) || '/api/cv';
+    } else {
+      target = '/api/cv';
+    }
     rapor.hedef = target;
   } catch (e: any) {
     rapor.hata = `ayar okunamadı: ${e?.message || e}`;
@@ -37,7 +46,7 @@ export default defineEventHandler(async (event) => {
     return metin(event, 503, `CV ayarı okunamadı: ${e?.message || e}`);
   }
 
-  // Koruma: Supabase okunamazsa resolveCv kendisini döndürür — döngüye girmeyelim.
+  // Koruma: hedef yoksa ya da kendine dönüyorsa yönlendirme yapmayalım (döngü).
   if (!target || target === '/api/cv') {
     rapor.hata = 'CV hedefi yok (site_settings.cv boş ya da okunamadı)';
     if (probe) return bitir();

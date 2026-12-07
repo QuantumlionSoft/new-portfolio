@@ -48,13 +48,14 @@ export async function fetchSettings(): Promise<Record<string, any>> {
   }
 }
 
-/** CV bağlantısını çözer. */
-export function resolveCv(settings: Record<string, any>): string {
-  const cv = settings?.cv;
-  if (cv && (cv.mode === 'link' || cv.mode === 'file') && cv.url) {
-    // Panelden Drive "görüntüle" linki kaydedilmiş olsa bile indirilebilir adres üretilir.
-    return normalizeCvUrl(cv.url) || '/api/cv';
-  }
-  // Ayar okunamazsa bile yanlış (eski) dosya servis etmek yerine yönlendiriciye dön.
+/**
+ * Site içi CV butonlarının adresi.
+ *
+ * Her zaman `/api/cv` döner: bu rota istek anında Supabase'den güncel ayarı
+ * okuyup gerçek PDF'e yönlendirir. Sabit bir Storage adresi gömmek, panelden
+ * CV değiştirildiğinde eski dosyanın önbellekte kalmasına yol açıyordu.
+ * `settings` argümanı çağrı yerlerini bozmamak için korunuyor.
+ */
+export function resolveCv(_settings?: Record<string, any>): string {
   return '/api/cv';
 }
