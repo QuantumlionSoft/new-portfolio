@@ -78,7 +78,7 @@ function hazirla(d: DatabaseSync) {
     create index if not exists idx_sessions_expires on sessions(expires_at);
   `);
 
-  // Bölümler boşsa mevcut içerikle tohumla (canlı Supabase ile birebir aynı HTML).
+  // Bölümler boşsa mevcut içerikle tohumla.
   const {n} = d.prepare('select count(*) as n from content_sections').get() as {n: number};
   if (n === 0) {
     const ins = d.prepare(

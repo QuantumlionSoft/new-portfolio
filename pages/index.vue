@@ -18,7 +18,7 @@ const settings = computed(() => data.value?.settings || {});
 const cvUrl = CV_ENTRY_PATH;
 const themeMode = computed(() => (settings.value?.theme?.mode === 'light' ? 'light' : 'dark'));
 
-/** Supabase'den gelen (sunucuda sanitize edilmiş) içerik; yoksa statik yedek. */
+/** Sunucudan gelen (sanitize edilmiş) içerik; yoksa statik yedek. */
 function sectionHtml(id: string): string {
   const row = data.value?.sections?.find((s) => s.id === id);
   const html = row && typeof row.body === 'string' && row.body.trim() ? row.body : FALLBACK_SECTIONS[id] || '';

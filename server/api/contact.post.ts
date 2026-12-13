@@ -1,4 +1,4 @@
-// İletişim formu: doğrula, sınırla, Supabase'e yaz
+// İletişim formu: doğrula, sınırla, yerel SQLite'a yaz
 import {createError, readBody} from 'h3';
 import {randomUUID} from 'node:crypto';
 import {db} from '../utils/db';

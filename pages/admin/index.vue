@@ -714,7 +714,7 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
       <p class="mono">QUANTUMLION SOFT / YÖNETİM</p>
       <h1>İçerik Yönetimi</h1>
       <div class="panel-meta">
-        <span>Nuxt + Supabase · Güvenli oturum</span>
+        <span>Nuxt + SQLite · Güvenli oturum</span>
         <NuxtLink to="/">↗ Portfolyoya dön</NuxtLink>
       </div>
     </header>
@@ -734,7 +734,7 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
       <h2>{{ authMode === 'login' ? 'Yönetici girişi' : 'Site sahibi hesabı' }}</h2>
       <p class="muted">
         {{ authMode === 'login'
-          ? 'Supabase hesabınızla giriş yapın. Anahtar kodu gerekmez.'
+          ? 'Yönetici hesabınızla giriş yapın. Anahtar kodu gerekmez.'
           : 'İlk kayıt olan hesap otomatik olarak site sahibi yetkisi alır.' }}
       </p>
 
@@ -997,7 +997,7 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
       <!-- MEDYA -->
       <section v-else-if="tab === 'medya'" class="card">
         <h2>Medya kütüphanesi</h2>
-        <p class="muted small">Görseller Supabase Storage’a yüklenir ve portfolyoda doğrudan kullanılabilir.</p>
+        <p class="muted small">Görseller sunucudaki yerel depoya yüklenir (.data/uploads/media) ve portfolyoda doğrudan kullanılabilir.</p>
         <div class="upload-row">
           <input type="file" accept="image/*" @change="pickMedia" />
           <button class="btn btn-primary" :disabled="busy || !uploadFile" @click="uploadMedia">
@@ -1039,14 +1039,14 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
             <strong>Hesap</strong>
             <p class="muted small">{{ profile?.email }} · {{ isOwner ? 'Site sahibi' : 'Yönetici' }}</p>
           </div>
-          <span class="tag">Supabase Auth</span>
+          <span class="tag">Yerel oturum</span>
         </div>
         <div class="setting-row">
           <div>
             <strong>Altyapı</strong>
-            <p class="muted small">Nuxt SSR + Supabase Postgres + Storage. Tüm yazma işlemleri RLS ile korunur.</p>
+            <p class="muted small">Nuxt SSR + SQLite + yerel dosya deposu. Tüm yazma işlemleri oturum ve rol kontrolünden geçer.</p>
           </div>
-          <span class="tag">RLS korumalı</span>
+          <span class="tag">Oturum korumalı</span>
         </div>
       </section>
     </div>

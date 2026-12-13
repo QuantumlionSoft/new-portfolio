@@ -1,41 +1,79 @@
-# Yönetim Paneli Kurulumu (Nuxt + Supabase)
+# Yönetim Paneli Kurulumu
 
-Panel: `https://<site-adresi>/admin`
+Panel **tamamen yereldir**: veritabanı SQLite, dosyalar diskte, kimlik doğrulama
+kendi sunucunuzda. Supabase, Vercel ya da herhangi bir bulut hesabı gerekmez.
 
-Kimlik doğrulaması **Supabase Auth** ile yapılır. Anahtar kodu / yerel dosya yoktur.
+## 1. İlk kurulum
 
-## İlk kurulum
+```bash
+npm install
+npm run dev
+```
 
-1. Siteyi yayına alın ve `/admin` adresini açın.
-2. **İlk kurulum** sekmesine geçin.
-3. E-posta ve en az 6 karakterlik bir şifre girin → **Hesabı oluştur**.
-4. İlk kayıt olan hesap, veritabanı tetikleyicisi sayesinde otomatik olarak `owner` rolü alır.
-5. Panel açılır. Sonraki girişlerde **Giriş yap** sekmesini kullanın.
+Panele gidin: **http://localhost:3000/admin**
 
-> İlk hesabı siz oluşturun. İlk kayıttan sonra açılan hesaplar `viewer` olur ve içerik düzenleyemez.
+Veritabanında henüz kullanıcı yoksa panel doğrudan **"Hesap oluştur"** ekranını
+açar. Oluşturduğunuz **ilk hesap otomatik olarak `owner`** olur ve tam yetkiye
+sahiptir. Şifre en az **8 karakter** olmalıdır.
 
-## Paneller
+> İlk hesabı oluşturduktan sonra kayıt ekranı kapanır. Başka bir hesap
+> gerekiyorsa mevcut bir yönetici oturumu açıp oluşturmalıdır; yeni hesaplar
+> `viewer` rolüyle açılır (okuma yetkisi, yazma yok).
 
-| Sekme | İşlev |
-| --- | --- |
-| **İçerik** | 6 bölümün (Hakkımda, Deneyim, Projeler, Beceriler, Eğitim, İletişim) HTML içeriğini düzenler. Kaydedince site anında güncellenir. |
-| **Mesajlar** | İletişim formundan gelen mesajlar; okundu/yanıtlandı/arşiv durumları, CSV dışa aktarma. |
-| **CV** | Varsayılan PDF, Supabase Storage'a PDF yükleme veya harici HTTPS bağlantısı. |
-| **Medya** | Supabase Storage `media` kovasına görsel yükleme, bağlantı kopyalama, silme. |
-| **Ayarlar** | Varsayılan tema (koyu/açık), hesap ve altyapı bilgisi. |
+## 2. Sekmeler
 
-## Güvenlik
+| Sekme | Ne yapılır |
+|---|---|
+| **İçerik** | Altı bölümün HTML'ini düzenleyip kaydetme. Kayıtlı HTML XSS'e karşı temizlenerek sunulur. |
+| **Mesajlar** | İletişim formundan gelenler; durum (yeni/okundu/arşiv), silme, bildirim e-postasını yeniden deneme. |
+| **CV** | PDF yükleme, tek tıkla yayınlama, dosya listesi, silme. Yayındaki dosya silinemez. |
+| **Medya** | Görsel yükleme, bağlantı kopyalama, silme. |
+| **Ayarlar** | Tema tercihi ve bildirim hattı testi. |
 
-- Tüm tablolarda RLS açıktır. Yazma işlemleri yalnızca `owner`/`admin` rollerine izinlidir.
-- İçerik HTML'i sunucuda `sanitize-html` ile temizlenir (XSS koruması).
-- `/api/contact` saatte 10 istek ile sınırlanır ve honeypot alanı içerir.
-- `/admin` sayfası `X-Robots-Tag: noindex, nofollow` başlığı ile sunulur.
+## 3. CV davranışı
 
-## Sorun giderme
+Site içindeki tüm CV butonları **her zaman `/api/cv`** adresine gider. Bu rota
+istek anında yayındaki dosyayı çözer:
+
+- **Dosya modu** — yüklediğiniz PDF doğrudan sunulur (`application/pdf`).
+- **Bağlantı modu** — harici HTTPS adresine yönlendirilir.
+
+Böylece panelden CV değiştirdiğinizde tarayıcı önbelleği eski dosyayı gösteremez.
+
+Yükleme sırasında seçtiğiniz dosyanın SHA-256 parmak izi, yayındaki CV ile
+karşılaştırılır. Aynı içerikse uyarı verilir — "yükledim ama değişmedi"
+durumunun nedeni genellikle budur.
+
+## 4. Veri ve yedekleme
+
+| Ne | Nerede |
+|---|---|
+| Veritabanı | `.data/portfolio.db` |
+| CV | `.data/uploads/cv/` |
+| Görseller | `.data/uploads/media/` |
+
+**Yedekleme:** `.data` klasörünü kopyalamanız yeterli. Bu klasör `.gitignore`'da.
+
+**Sıfırlama:** `.data` klasörünü silip sunucuyu yeniden başlatın. Şema yeniden
+kurulur ve içerik `utils/fallback-content.ts` ile tohumlanır.
+
+## 5. Sorun giderme
 
 | Belirti | Çözüm |
-| --- | --- |
-| "Yetkisiz hesap" | Hesabın `profiles.role` değeri `admin` veya `owner` olmalı. Supabase panelinden güncelleyin. |
-| Giriş yapılamıyor | Supabase → Authentication → Providers → Email açık mı, kullanıcı doğrulanmış mı kontrol edin. |
-| İçerik değişmiyor | Ana sayfa 60 saniye SWR önbelleği kullanır; en geç 1 dakika içinde yansır. |
-| Görsel yüklenemiyor | Storage `media` kovası ve politikaları mevcut mu kontrol edin (Supabase → Storage). |
+|---|---|
+| "Giriş gerekli" / 401 | Oturum süresi dolmuş olabilir; sayfayı yenileyip tekrar giriş yapın. |
+| "Yönetici yetkisi gerekir" / 403 | Hesabınızın rolü `viewer`. Yönetici hesabıyla giriş yapın. |
+| CV dosyası bulunamadı | Panelden CV sekmesinde dosyayı yeniden yükleyin. |
+| Yükleme reddedildi | Yalnızca PDF (CV) ve PNG/JPG/WEBP/GIF/SVG (medya); CV sınırı 25 MB. |
+| Değişiklikler görünmüyor | Sunucunun çalıştığını doğrulayın: `curl localhost:3000/api/health` |
+| Port 3000 dolu | `PORT=3001 npm run dev` |
+
+## 6. Güvenlik notları
+
+- Şifreler **scrypt** (N=16384) + rastgele tuzla saklanır.
+- Oturum belirtecinin yalnızca **SHA-256 özeti** veritabanında tutulur.
+- Belirteç **httpOnly** çerezde taşınır: JavaScript okuyamaz (XSS koruması).
+- Panelden gelen HTML, bağımlılıksız allowlist temizleyiciden geçer
+  (`server/utils/sanitize.ts`); `script`, `iframe`, `style` ve `javascript:`
+  adresleri atılır.
+- Yüklenen dosya adları rastgele önekle üretilir; yol geçişi engellenir.
