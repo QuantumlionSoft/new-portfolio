@@ -4,7 +4,7 @@
 // • Oturum belirteci 32 bayt rastgele değerdir; tarayıcıya yalnızca SHA-256
 //   özeti veritabanında durur, çalınan veritabanından oturum üretilemez.
 // • Belirteç httpOnly + SameSite=Lax çerezde tutulur: XSS ile okunamaz.
-import {createError} from 'h3';
+import {createError, getHeader} from 'h3';
 import type {H3Event} from 'h3';
 import {randomBytes, scryptSync, timingSafeEqual, createHash, randomUUID} from 'node:crypto';
 import {db} from './db';
@@ -62,11 +62,36 @@ export function oturumSil(token: string | undefined | null) {
   db().run('delete from sessions where token_hash = ?', ozetle(token));
 }
 
+/**
+ * İsteğin gerçekten HTTPS üzerinden gelip gelmediğini söyler.
+ *
+ * ÖNEMLİ: `secure: true` bir çerez, HTTP üzerinden açılan sayfalarda tarayıcı
+ * tarafından SAKLANMAZ. Telefonda/LAN'da site http://ip:3000 ile açıldığı için
+ * eskiden `secure: !import.meta.dev` yüzünden giriş "başarılı" görünüyor ama
+ * oturum çerezi hiç yazılmıyordu → panel tekrar giriş ekranına dönüyordu.
+ *
+ * Çözüm: `Secure` bayrağını yalnızca bağlantı gerçekten HTTPS ise ekle.
+ * (Ters vekil sunucu arkasında x-forwarded-proto ile anlaşılır.)
+ */
+function httpsMi(event: H3Event): boolean {
+  try {
+    const proto = getHeader(event, 'x-forwarded-proto');
+    if (proto) return proto.split(',')[0].trim().toLowerCase() === 'https';
+    // Node'un ham soket bilgisi
+    const soket: any = (event.node?.req as any)?.socket;
+    if (soket?.encrypted) return true;
+  } catch {
+    /* bilinmiyorsa aşağıdaki varsayılana düş */
+  }
+  // Bilinmiyorsa güvenli taraf: HTTPS olduğunu varsayma.
+  return false;
+}
+
 export function cerezAyarla(event: H3Event, token: string) {
   setCookie(event, COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: !import.meta.dev,
+    secure: httpsMi(event),
     path: '/',
     maxAge: OTURUM_GUN * 86400
   });
