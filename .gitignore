@@ -18,3 +18,5 @@ node_modules/
 npm-debug.log*
 .vscode/
 .idea/
+
+# dağıtım arşivi
