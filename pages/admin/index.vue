@@ -16,7 +16,6 @@ import {
 } from '~/utils/admin/api';
 import {normalizeCvUrl, isValidCvUrl} from '~/utils/cv-url';
 import {applyCvLink} from '~/utils/cv-link-html';
-import {cvAdresi} from '~/utils/statik-depo';
 
 definePageMeta({ssr: false, layout: false});
 useHead({
@@ -232,7 +231,7 @@ async function saveAll() {
 
     // İçerik HTML'indeki eski CV bağlantıları da güncellenir; böylece birden
     // fazla CV butonu kalırsa hepsi aynı dosyayı gösterir.
-    const cvForLinks = cvAdresi();
+    const cvForLinks = '/api/cv';
     for (const id of Object.keys(sections)) {
       const html = sections[id];
       if (typeof html !== 'string' || !html) continue;
@@ -288,7 +287,7 @@ async function runCvDiagnostics() {
       detail: stale.length ? `Eski bağlantı var: ${stale.map((r: any) => r.id).join(', ')}` : 'Temiz — tüm CV butonları güncel adresi kullanıyor'
     });
 
-    const resolved = cvAdresi();
+    const resolved = '/api/cv';
     try {
       const head = await fetch(resolved, {method: 'HEAD', cache: 'no-store'});
       out.push({
@@ -582,7 +581,7 @@ async function uploadCv() {
     for (const id of Object.keys(sections)) {
       const html = sections[id];
       if (typeof html !== 'string' || !html) continue;
-      const updated = applyCvLink(html, cvAdresi());
+      const updated = applyCvLink(html, '/api/cv');
       if (updated !== html) sections[id] = updated;
     }
     await saveSections({...sections});
@@ -891,8 +890,8 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
             <strong v-else class="cv-hero-name">Henüz CV yayınlanmadı</strong>
           </div>
           <div class="cv-hero-actions">
-            <a :href="cvAdresi()" target="_blank" rel="noopener" class="btn btn-ghost small-btn">
-              <i class="ri-open-in-new-line" aria-hidden="true"></i> CV'yi aç
+            <a href="/api/cv" target="_blank" rel="noopener" class="btn btn-ghost small-btn">
+              <i class="ri-open-in-new-line" aria-hidden="true"></i> /api/cv
             </a>
             <button type="button" class="btn btn-ghost small-btn" :disabled="listeBusy" @click="loadCvFiles">
               <i class="ri-refresh-line" :class="{'spin': listeBusy}" aria-hidden="true"></i> Yenile

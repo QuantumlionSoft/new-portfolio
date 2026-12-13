@@ -1,17 +1,7 @@
-// Panel veri erişimi — STATİK SİTE, sunucu yok.
+// Panel veri erişimi — canlı Node sunucusundaki /api/admin/... uçları.
 //
-// Panel tamamen tarayıcıda çalışır: içerik, ayarlar ve CV adresi
-// localStorage'da tutulur. Mesajlar/ziyaretçi sayaçları gibi sunucu gerektiren
-// özellikler statik sitede bulunmaz.
-import {
-  bolumleriOku,
-  bolumKaydet as depoBolumKaydet,
-  ayarlariOku,
-  ayarKaydet as depoAyarKaydet,
-  medyalariOku,
-  medyaEkle,
-  type Bolum
-} from '~/utils/statik-depo';
+// Site statik olarak sunulur ama panel gerçek veritabanına (SQLite) yazar.
+// Oturum httpOnly çerezde taşınır; tüm istekler aynı kaynağa gider.
 
 export type Profil = {
   id: string;
@@ -20,84 +10,76 @@ export type Profil = {
   role: 'owner' | 'admin' | 'viewer' | string;
 };
 
+async function istek<T = any>(
+  yol: string,
+  secenekler: {method?: string; body?: any; form?: FormData} = {}
+): Promise<T> {
+  const res = await fetch(yol, {
+    method: secenekler.method || 'GET',
+    credentials: 'same-origin',
+    headers: secenekler.form
+      ? {Accept: 'application/json'}
+      : {Accept: 'application/json', ...(secenekler.body ? {'Content-Type': 'application/json'} : {})},
+    body: secenekler.form ?? (secenekler.body ? JSON.stringify(secenekler.body) : undefined)
+  });
+
+  if (!res.ok) {
+    let mesaj = `HTTP ${res.status}`;
+    try {
+      const j = await res.json();
+      mesaj = j.statusMessage || j.message || mesaj;
+    } catch {
+      /* gövde JSON değilse durum kodu yeter */
+    }
+    throw new Error(mesaj);
+  }
+
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
 /* ------------------------------------------------------------------ */
 /* Oturum                                                             */
 /* ------------------------------------------------------------------ */
 
-const OTURUM_ANAHTARI = 'portfolyo:panel-oturum';
+type OturumYaniti = {user: Profil; profile: Profil; kullanici_var?: boolean};
 
-/** Panelde kayıtlı kullanıcı (yalnızca bu tarayıcı). */
-function kullanicilariOku(): {email: string; sifre: string; ad: string}[] {
-  try {
-    return JSON.parse(localStorage.getItem('portfolyo:panel-kullanicilar') || '[]');
-  } catch {
-    return [];
-  }
+export async function kayitOl(email: string, sifre: string): Promise<OturumYaniti> {
+  return istek<OturumYaniti>('/api/admin/register', {method: 'POST', body: {email, password: sifre}});
 }
 
-function kullanicilariYaz(liste: {email: string; sifre: string; ad: string}[]) {
-  localStorage.setItem('portfolyo:panel-kullanicilar', JSON.stringify(liste));
-}
-
-export function mevcutOturum(): Profil | null {
-  try {
-    return JSON.parse(localStorage.getItem(OTURUM_ANAHTARI) || 'null');
-  } catch {
-    return null;
-  }
-}
-
-/** İlk kurulum: kayıtlı kullanıcı yoksa ilk kayıt sahibi (owner) olur. */
-export async function kayitOl(email: string, sifre: string): Promise<Profil> {
-  const e = email.trim().toLowerCase();
-  if (!e || !sifre || sifre.length < 6) {
-    throw new Error('E-posta ve en az 6 karakterli şifre gerekli.');
-  }
-  const liste = kullanicilariOku();
-  if (liste.some((k) => k.email === e)) throw new Error('Bu e-posta zaten kayıtlı.');
-  const ad = e.split('@')[0];
-  liste.push({email: e, sifre, ad});
-  kullanicilariYaz(liste);
-  return oturumAc(e, ad);
-}
-
-export async function girisYap(email: string, sifre: string): Promise<Profil> {
-  const e = email.trim().toLowerCase();
-  const k = kullanicilariOku().find((x) => x.email === e && x.sifre === sifre);
-  if (!k) throw new Error('E-posta veya şifre hatalı.');
-  return oturumAc(k.email, k.ad);
-}
-
-function oturumAc(email: string, ad: string): Profil {
-  const p: Profil = {id: email, email, display_name: ad, role: 'owner'};
-  localStorage.setItem(OTURUM_ANAHTARI, JSON.stringify(p));
-  return p;
+export async function girisYap(email: string, sifre: string): Promise<OturumYaniti> {
+  return istek<OturumYaniti>('/api/admin/login', {method: 'POST', body: {email, password: sifre}});
 }
 
 export async function cikisYap(): Promise<void> {
-  localStorage.removeItem(OTURUM_ANAHTARI);
+  await istek('/api/admin/logout', {method: 'POST'});
 }
 
-export async function aktifKullanici(): Promise<Profil | null> {
-  return mevcutOturum();
+export async function aktifKullanici(): Promise<{user: Profil | null; profile: Profil | null}> {
+  try {
+    const y = await istek<{user: Profil; profile: Profil}>('/api/admin/me');
+    return {user: y.user ?? null, profile: y.profile ?? null};
+  } catch {
+    return {user: null, profile: null};
+  }
 }
 
 export async function kurulumDurumu(): Promise<{kurulum_gerekli: boolean; kullanici_sayisi: number}> {
-  const liste = kullanicilariOku();
-  return {kurulum_gerekli: liste.length === 0, kullanici_sayisi: liste.length};
+  return istek('/api/setup-status');
 }
 
 /* ------------------------------------------------------------------ */
 /* Bölümler                                                           */
 /* ------------------------------------------------------------------ */
 
-export async function bolumleriGetir(): Promise<{sections: Bolum[]}> {
-  return {sections: bolumleriOku()};
+export async function bolumleriGetir(): Promise<any[]> {
+  const y = await istek<{sections: any[]}>('/api/admin/sections');
+  return y.sections ?? [];
 }
 
 export async function bolumKaydet(id: string, body: string) {
-  depoBolumKaydet(id, body);
-  return {ok: true, id};
+  return istek('/api/admin/section', {method: 'PUT', body: {id, body}});
 }
 
 /* ------------------------------------------------------------------ */
@@ -105,71 +87,69 @@ export async function bolumKaydet(id: string, body: string) {
 /* ------------------------------------------------------------------ */
 
 export async function ayarlariGetir(): Promise<Record<string, any>> {
-  return ayarlariOku();
+  try {
+    const y = await istek<{settings: Record<string, any>}>('/api/admin/settings');
+    return y.settings ?? {};
+  } catch {
+    return {};
+  }
 }
 
 export async function ayarKaydet(anahtar: string, deger: any) {
-  depoAyarKaydet(anahtar, deger);
-  return {ok: true};
+  return istek('/api/admin/setting', {method: 'PUT', body: {key: anahtar, value: deger}});
 }
 
 /* ------------------------------------------------------------------ */
 /* Medya                                                              */
 /* ------------------------------------------------------------------ */
 
-export async function dosyalariGetir(_kova?: string): Promise<{name: string; url: string; boyut: number}[]> {
-  return medyalariOku().map((m) => ({name: m.ad, url: m.url, boyut: m.boyut}));
+/** `kova`: 'media' (görseller) veya 'cv' (PDF dosyaları). */
+export async function dosyalariGetir(kova: string = 'media'): Promise<{name: string; url: string; boyut: number}[]> {
+  const y = await istek<{files: {name: string; url: string; boyut: number}[]}>(
+    `/api/admin/files?bucket=${encodeURIComponent(kova)}`
+  );
+  return y.files ?? [];
 }
 
-/** Görseli data URL'e çevirip tarayıcıda saklar (dosya sunucusu yok). */
-export async function dosyaYukle(dosya: File): Promise<{url: string; name: string}> {
-  const url = await new Promise<string>((coz, ret) => {
-    const okuyucu = new FileReader();
-    okuyucu.onload = () => coz(String(okuyucu.result || ''));
-    okuyucu.onerror = () => ret(new Error('Dosya okunamadı.'));
-    okuyucu.readAsDataURL(dosya);
-  });
-  medyaEkle(dosya.name, url, dosya.size);
-  return {url, name: dosya.name};
+export async function dosyaYukle(kova: string, dosya: File): Promise<{url: string; name: string}> {
+  const form = new FormData();
+  form.append('file', dosya);
+  const y = await istek<{url: string; name: string; path?: string}>(
+    `/api/admin/upload?bucket=${encodeURIComponent(kova)}`,
+    {method: 'POST', form}
+  );
+  return {url: y.url, name: y.name};
 }
 
-export async function dosyaKaldir(ad: string) {
-  const liste = medyalariOku().filter((m) => m.ad !== ad);
-  depoAyarKaydet('medya', liste);
-  return {ok: true};
+export async function dosyaKaldir(kova: string, ad: string) {
+  return istek('/api/admin/file', {method: 'DELETE', body: {name: ad, bucket: kova}});
 }
 
 /* ------------------------------------------------------------------ */
-/* Sunucu gerektiren özellikler (statik sitede yok)                   */
+/* Mesajlar                                                           */
 /* ------------------------------------------------------------------ */
 
 export async function mesajlariGetir(): Promise<any[]> {
-  // Statik sitede form gönderimi sunucuya ulaşmaz → mesaj listesi boş.
-  return [];
+  try {
+    const y = await istek<{messages: any[]}>('/api/admin/messages');
+    return y.messages ?? [];
+  } catch {
+    return [];
+  }
 }
 
-export async function mesajDurumu(_id: any, _durum: string) {
-  return {ok: true};
+export async function mesajDurumu(id: any, durum: string) {
+  return istek('/api/admin/message-status', {method: 'PUT', body: {id, status: durum}});
 }
 
-export async function mesajSil(_id: any) {
-  return {ok: true};
+export async function mesajSil(id: any) {
+  return istek('/api/admin/message', {method: 'DELETE', body: {id}});
 }
 
-export async function mailTesti() {
-  return {ok: false, error: 'Statik sitede e-posta sunucusu yok.'};
+export async function mailTest(): Promise<{ok: boolean; error?: string; to?: string; hint?: string}> {
+  return istek('/api/contact/test', {method: 'POST'});
 }
 
-export async function mesajGonder(_id: any) {
-  return {ok: false, error: 'Statik sitede e-posta gönderimi yok.'};
-}
-
-/** Panelin "mail test" çağrısı — statik sitede sunucu yok. */
-export async function mailTest(): Promise<{ok: boolean; error: string}> {
-  return {ok: false, error: 'Statik sitede e-posta sunucusu yok. İletişim formu doğrudan e-posta istemcisini açar.'};
-}
-
-/** Panelin "yeniden gönder" çağrısı — statik sitede sunucu yok. */
-export async function resendMail(_msg: any): Promise<{mailed: boolean; error: string}> {
-  return {mailed: false, error: 'Statik sitede e-posta gönderimi yok.'};
+export async function resendMail(msg: any): Promise<{mailed?: boolean; error?: string}> {
+  return istek('/api/contact/resend', {method: 'POST', body: {id: msg.id}});
 }

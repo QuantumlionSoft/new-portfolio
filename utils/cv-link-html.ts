@@ -39,4 +39,4 @@ export function applyCvLink(html: string, cvUrl: string): string {
  * CV dosyasının adresi. Statik sitede dosya doğrudan sunulur (sunucu yönlendirmesi
  * yok). Panelden farklı bir adres girilirse `cvAdresi()` onu döndürür.
  */
-export const CV_ENTRY_PATH = '/assets/Kaan_Ergun_CV.pdf';
+export const CV_ENTRY_PATH = '/api/cv';

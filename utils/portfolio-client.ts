@@ -1,7 +1,7 @@
 // Tarayıcı tarafı etkileşimler: tema, menü, scroll spy, filtre, form
 const THEME_KEY = 'ke-theme';
 
-export function initPortfolio({contactEndpoint = '', cvUrl = ''} = {}) {
+export function initPortfolio({contactEndpoint = '/api/contact', cvUrl = ''} = {}) {
   const $ = (s: string, c: ParentNode = document) => c.querySelector(s) as HTMLElement | null;
   const $$ = (s: string, c: ParentNode = document) => [...c.querySelectorAll(s)] as HTMLElement[];
 
@@ -176,8 +176,8 @@ function bindContactForm(endpoint: string) {
   const note = form.querySelector<HTMLElement>('.form-note') || document.getElementById('formNote');
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  // Statik sitede sunucu yok: mesaj doğrudan e-posta istemcisinde hazırlanır.
-  // (endpoint verilirse eski davranış korunur.)
+  // Sunucu uç noktası varsa form oraya gönderilir (mesaj SQLite'a yazılır ve
+  // e-posta bildirimi dener). Uç nokta yoksa mailto ile e-posta istemcisi açılır.
   const epostaIleGonder = !endpoint;
 
   form.addEventListener('submit', (e) => {

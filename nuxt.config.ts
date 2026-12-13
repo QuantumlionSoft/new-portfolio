@@ -9,13 +9,7 @@ const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'kaanergun78@gmail.com';
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   devtools: {enabled: false},
-  ssr: false,
-  experimental: {
-    // Tüm JavaScript/CSS HTML'in içine gömülür: tek dosya, sıfır ek istek.
-    // Statik sunucuda MIME/önbellek ayarı ne olursa olsun site açılır.
-    inlineSSRStyles: true,
-    payloadExtraction: false
-  },
+  ssr: true,
 
   app: {
     head: {
@@ -73,17 +67,24 @@ export default defineNuxtConfig({
     '/assets/**': {headers: {'cache-control': 'public, max-age=31536000, immutable'}}
   },
 
-  // Statik üretim: her rota prerender edilir → .output/public tam bir web sitesi.
-  // Sunucu (Node) gerekmez; herhangi bir statik sunucu ya da dosya yeter.
+  // KARMA MOD:
+  //   • Sayfalar (/, /admin) derleme zamanında STATİK HTML olarak üretilir →
+  //     site Node olmadan da açılır, çok hızlı ve stabil.
+  //   • Panelin veri uçları (/api/**) canlı Node sunucusunda çalışır ve
+  //     SQLite'a yazar. Yani site statik, panel gerçek veritabanlı.
+  //   • /api yolları prerender EDİLMEZ (hook ile dışlanır).
   nitro: {
-    preset: 'static',
+    preset: 'node-server',
     prerender: {
       crawlLinks: true,
-      routes: ['/', '/admin']
+      routes: ['/', '/admin'],
+      ignore: ['/api']
     },
     compressPublicAssets: true,
-    // Tek HTML dosyası: _nuxt yüklenemese bile sayfa çalışır.
-    inlineDynamicImports: true
+    // SQLite'ın WASM yedeği (Node <22) modül yüklenirken hazırlanır → top-level await.
+    esbuild: {
+      options: {target: 'esnext'}
+    }
   },
 
 });

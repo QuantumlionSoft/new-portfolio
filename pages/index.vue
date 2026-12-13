@@ -1,36 +1,34 @@
 <script setup lang="ts">
 import {FALLBACK_SECTIONS} from '~/utils/fallback-content';
 import {applyCvLink} from '~/utils/cv-link-html';
-import {bolumHtml, cvAdresi} from '~/utils/statik-depo';
+
+interface Section { id: string; label: string; body: string; sort_order: number }
+interface ContentResponse { sections: Section[]; settings: Record<string, any> }
 
 const SECTIONS = ['hakkimda', 'deneyim', 'projeler', 'beceriler', 'egitim', 'iletisim'] as const;
 
-// STATİK SİTE: sayfa derleme zamanında yedek içerikle üretilir.
-// Tarayıcıda localStorage'da kayıtlı bir düzenleme varsa (panelden yapılmış)
-// sayfa yüklenince o uygulanır. Sunucu/API çağrısı yok.
-const bolumler = ref<Record<string, string>>({});
-
-function doldur() {
-  const yeni: Record<string, string> = {};
-  for (const id of SECTIONS) yeni[id] = applyCvLink(bolumHtml(id), cvAdresi());
-  bolumler.value = yeni;
-}
-
-doldur();
-onMounted(() => {
-  doldur();
+// KARMA MOD: bu sayfa DERLEME ZAMANINDA statik HTML'e dönüşür.
+// İçerik derleme anında SQLite'tan okunur ve HTML'e gömülür → site Node
+// olmadan da açılır, çok hızlı ve stabil. Panelden yapılan değişiklikler
+// yeniden derleme (npm run build) sonrası yayına girer.
+const {data} = await useFetch<ContentResponse>('/api/content', {
+  key: 'site-content',
+  default: () => ({sections: [], settings: {}})
 });
 
-/** Bölüm HTML'i: kayıt varsa o, yoksa statik yedek. */
+const settings = computed(() => data.value?.settings || {});
+const cvUrl = computed(() => String(settings.value?.resolvedCvUrl || '/api/cv'));
+const themeMode = computed(() => (settings.value?.theme?.mode === 'light' ? 'light' : 'dark'));
+
+/** SQLite'tan gelen içerik; yoksa statik yedek. */
 function sectionHtml(id: string): string {
-  return (
-    bolumler.value[id] ||
-    applyCvLink(FALLBACK_SECTIONS[id] || '', cvAdresi())
-  );
+  const row = data.value?.sections?.find((s) => s.id === id);
+  const html = row && typeof row.body === 'string' && row.body.trim() ? row.body : FALLBACK_SECTIONS[id] || '';
+  return applyCvLink(html, cvUrl.value);
 }
 
 useHead({
-  htmlAttrs: {lang: 'tr'},
+  htmlAttrs: {lang: 'tr', 'data-theme': themeMode.value},
   script: [
     {
       key: 'ldjson',
@@ -54,8 +52,14 @@ useHead({
 
 onMounted(async () => {
   const {initPortfolio} = await import('~/utils/portfolio-client');
-  // İletişim formu: sunucu yok → mailto ile e-posta istemcisi açılır.
-  initPortfolio({contactEndpoint: '', cvUrl: cvAdresi()});
+  // İletişim formu sunucuya gönderir (Node + SQLite çalışırken).
+  initPortfolio({contactEndpoint: '/api/contact', cvUrl: cvUrl.value});
+  // görüntüleme sayacı (sessiz)
+  fetch('/api/views', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({path: location.pathname, referrer: document.referrer})
+  }).catch(() => {});
 });
 </script>
 
@@ -100,7 +104,7 @@ onMounted(async () => {
       </nav>
 
       <div class="sb-bottom">
-        <a :href="cvAdresi()" target="_blank" rel="noopener" class="btn btn-primary btn-block">
+        <a :href="cvUrl" target="_blank" rel="noopener" class="btn btn-primary btn-block">
           <i class="ri-download-2-line"></i> CV İndir
         </a>
         <div class="sb-social">

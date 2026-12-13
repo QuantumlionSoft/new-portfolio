@@ -3,10 +3,10 @@
   "type": "module",
   "scripts": {
     "dev": "nuxt dev --host 0.0.0.0",
-    "build": "nuxt generate && node scripts/statik-iyilestir.mjs",
-    "generate": "nuxt generate",
-    "preview": "npx serve .output/public",
-    "start": "npx serve .output/public",
+    "build": "nuxt build && node scripts/statik-iyilestir.mjs",
+    "generate": "nuxt build && node scripts/statik-iyilestir.mjs",
+    "preview": "node .output/server/index.mjs",
+    "start": "node .output/server/index.mjs",
     "postinstall": "nuxt prepare",
     "typecheck": "nuxt typecheck"
   },
