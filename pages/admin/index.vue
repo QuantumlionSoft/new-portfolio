@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import {ref, reactive, computed, onMounted, onBeforeUnmount} from 'vue';
+import {ref, reactive, computed, onMounted, onBeforeUnmount, nextTick} from 'vue';
 import {SECTION_IDS, SECTION_LABELS, getSections, saveSections, getSettings, saveSetting} from '~/utils/admin/content';
+import {SECTION_HINTS, SECTION_TEMPLATES} from '~/utils/sections';
+import {sanitizePreview} from '~/utils/preview-sanitize';
 import {girisYap, kayitOl, cikisYap, aktifKullanici, kurulumDurumu} from '~/utils/admin/api';
 import {
   bolumleriGetir,
@@ -44,6 +46,187 @@ const tab = ref<string>('icerik');
 const sections = reactive<Record<string, string>>({});
 const activeSection = ref('hakkimda');
 const dirty = ref(false);
+
+/* ---------------- içerik editörü ---------------- */
+const editorMod = ref<'yaz' | 'onizle' | 'bolunmus'>('yaz');
+const editorArama = ref('');
+const editorYeni = ref('');
+const editorRef = ref<HTMLTextAreaElement | null>(null);
+const bolumKayitli = reactive<Record<string, string>>({}); // sunucudaki son hâl
+const kaydetZamani = ref('');
+
+/** Bölümün kayıtlı hâlinden farkı var mı? */
+const bolumKirli = computed(() => {
+  const id = activeSection.value;
+  return (sections[id] ?? '') !== (bolumKayitli[id] ?? '');
+});
+
+/** Değişmiş bölüm sayısı (üst çubuktaki sayaç). */
+const kirliBolumler = computed(() =>
+  SECTION_IDS.filter((id) => (sections[id] ?? '') !== (bolumKayitli[id] ?? ''))
+);
+
+/** Editördeki HTML'in canlı önizlemesi (script/iframe temizlenir). */
+const onizlemeHtml = computed(() => sanitizePreview(sections[activeSection.value] ?? ''));
+
+/** Arama vurgusu için eşleşme sayısı. */
+const aramaSayisi = computed(() => {
+  const q = editorArama.value.trim().toLowerCase();
+  if (!q) return 0;
+  const metin = (sections[activeSection.value] ?? '').toLowerCase();
+  return metin.split(q).length - 1;
+});
+
+/** İmleç konumuna metin ekler (araç çubuğu ve şablonlar için). */
+function ekle(metin: string, secimiSar = false) {
+  const el = editorRef.value;
+  const id = activeSection.value;
+  if (!el) {
+    sections[id] = (sections[id] ?? '') + metin;
+    touch();
+    return;
+  }
+  const bas = el.selectionStart ?? el.value.length;
+  const son = el.selectionEnd ?? bas;
+  const secili = el.value.slice(bas, son);
+  const gövde = secimiSar ? metin.replace('$1', secili) : metin;
+  el.value = el.value.slice(0, bas) + gövde + el.value.slice(son);
+  sections[id] = el.value;
+  touch();
+  nextTick(() => {
+    el.focus();
+    // Seçim varsa imleci biçimin içine al.
+    const icBas = secimiSar ? bas + gövde.indexOf(secili) : bas + gövde.length;
+    el.setSelectionRange(icBas, icBas + (secimiSar ? secili.length : 0));
+  });
+}
+
+/** Seçili metni bir etiketle sarar: <strong>…</strong> gibi. */
+function sar(ac: string, kapa: string) {
+  const el = editorRef.value;
+  const id = activeSection.value;
+  if (!el) return;
+  const bas = el.selectionStart ?? 0;
+  const son = el.selectionEnd ?? bas;
+  const secili = el.value.slice(bas, son) || 'metin';
+  const yeni = ac + secili + kapa;
+  el.value = el.value.slice(0, bas) + yeni + el.value.slice(son);
+  sections[id] = el.value;
+  touch();
+  nextTick(() => {
+    el.focus();
+    const s = bas + ac.length;
+    el.setSelectionRange(s, s + secili.length);
+  });
+}
+
+/** Basit HTML denetimi: kapanmayan/kapalı kalan etiketleri ve boş bağlantıları bulur. */
+const htmlSorunlari = computed(() => {
+  const html = sections[activeSection.value] ?? '';
+  const sorunlar: {tur: 'hata' | 'uyari'; mesaj: string}[] = [];
+  if (!html.trim()) return sorunlar;
+
+  // 1) Çift tırnak dengesi (etiket niteliklerinde en sık hata).
+  const tirnak = (html.match(/"/g) || []).length;
+  if (tirnak % 2 !== 0) {
+    sorunlar.push({tur: 'hata', mesaj: 'Çift tırnak (") sayısı tek — bir nitelik kapanmamış.'});
+  }
+
+  // 2) Kapanmayan blok etiketleri (iç içe sayım ile).
+  const bloklar = ['div', 'section', 'article', 'ul', 'p'];
+  for (const etiket of bloklar) {
+    const ac = (html.match(new RegExp(`<${etiket}\\b`, 'gi')) || []).length;
+    const kapa = (html.match(new RegExp(`</${etiket}>`, 'gi')) || []).length;
+    if (ac !== kapa) {
+      sorunlar.push({
+        tur: 'hata',
+        mesaj: `<${etiket}> ${ac} kez açılmış, ${kapa} kez kapanmış.`
+      });
+    }
+  }
+
+  // 3) Boş ya da yer tutucu bağlantılar.
+  const bosLink = (html.match(/href\s*=\s*(["'])\s*\1/gi) || []).length;
+  if (bosLink) sorunlar.push({tur: 'uyari', mesaj: `${bosLink} bağlantıda adres yok (href="").`});
+
+  // 4) Sunucunun temizleyeceği tehlikeli etiketler.
+  const tehlikeli = (html.match(/<(script|iframe|object|embed|form)\b/gi) || []).length;
+  if (tehlikeli) {
+    sorunlar.push({
+      tur: 'uyari',
+      mesaj: `${tehlikeli} tehlikeli etiket (script/iframe/form) kayıtta temizlenir.`
+    });
+  }
+
+  return sorunlar;
+});
+
+/** Bir metni yenisiyle değiştirir (yalnızca HTML etiketleri dışında). */
+function bulDegistir(q: string, yeni: string) {
+  const id = activeSection.value;
+  const metin = sections[id] ?? '';
+  // HTML etiketlerinin içine dokunmamak için parçalara ayır.
+  const parcalar = metin.split(/(<[^>]*>)/);
+  let sayi = 0;
+  const sonuc = parcalar
+    .map((p) => {
+      if (p.startsWith('<')) return p;
+      const adet = p.split(q).length - 1;
+      sayi += adet;
+      return p.split(q).join(yeni);
+    })
+    .join('');
+  if (!sayi) {
+    notify('Eşleşme bulunamadı.', 'err');
+    return;
+  }
+  sections[id] = sonuc;
+  touch();
+  notify(`${sayi} eşleşme değiştirildi.`);
+}
+
+/** Bölümü kayıtlı hâline geri döndürür. */
+function geriAl() {
+  const id = activeSection.value;
+  if (!confirm(`${SECTION_LABELS[id]} bölümündeki değişiklikler geri alınsın mı?`)) return;
+  sections[id] = bolumKayitli[id] ?? '';
+  touch();
+}
+
+/** Şablonu yapıştır (onay isteyerek, mevcut içeriği ezmeden sona ekler). */
+function sablonEkle(html: string) {
+  const el = editorRef.value;
+  const id = activeSection.value;
+  if (!el) {
+    sections[id] = (sections[id] ?? '') + html;
+    touch();
+    return;
+  }
+  const bas = el.selectionStart ?? 0;
+  el.value = el.value.slice(0, bas) + html + el.value.slice(bas);
+  sections[id] = el.value;
+  touch();
+  nextTick(() => {
+    el.focus();
+    el.setSelectionRange(bas + html.length, bas + html.length);
+  });
+}
+
+/** İçeriği düz metin olarak dışa aktarır. */
+function metniKopyala() {
+  const html = sections[activeSection.value] ?? '';
+  const gecici = document.createElement('div');
+  gecici.innerHTML = html;
+  const metin = gecici.textContent || '';
+  navigator.clipboard?.writeText(metin);
+  notify('Düz metin panoya kopyalandı.');
+}
+
+/** HTML'i panoya kopyalar. */
+function htmlKopyala() {
+  navigator.clipboard?.writeText(sections[activeSection.value] ?? '');
+  notify('HTML panoya kopyalandı.');
+}
 
 const messages = ref<any[]>([]);
 const messageFilter = ref('new');
@@ -89,6 +272,9 @@ async function loadContent() {
   const rows = await getSections();
   SECTION_IDS.forEach((id) => { sections[id] = ''; });
   rows.forEach((row: any) => { if (SECTION_IDS.includes(row.id)) sections[row.id] = row.body; });
+  // "Kayıtlı hâl" referansı: değişiklik göstergesi ve geri alma bunu kullanır.
+  SECTION_IDS.forEach((id) => { bolumKayitli[id] = sections[id] ?? ''; });
+  kaydetZamani.value = new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'});
   settings.value = await getSettings();
   cvMode.value = settings.value?.cv?.mode || 'default';
   cvUrl.value = settings.value?.cv?.url || '';
@@ -150,7 +336,24 @@ onMounted(async () => {
   }
 });
 
-onBeforeUnmount(() => unsub?.());
+/** Editör klavye kısayolları: Ctrl+B/I/U (biçim) ve Ctrl+S (kaydet). */
+function kisayol(e: KeyboardEvent) {
+  if (tab.value !== 'icerik') return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (!ctrl) return;
+  const k = e.key.toLowerCase();
+  if (k === 'b') { e.preventDefault(); sar('<strong>', '</strong>'); }
+  else if (k === 'i') { e.preventDefault(); sar('<em>', '</em>'); }
+  else if (k === 'u') { e.preventDefault(); sar('<u>', '</u>'); }
+  else if (k === 's') { e.preventDefault(); if (dirty.value) saveAll(); }
+}
+
+// Yalnızca tarayıcıda bağla: setup sunucuda da bir kez çalışır.
+onMounted(() => window.addEventListener('keydown', kisayol));
+onBeforeUnmount(() => {
+  unsub?.();
+  window.removeEventListener('keydown', kisayol);
+});
 
 async function login() {
   loginError.value = '';
@@ -239,9 +442,11 @@ async function saveAll() {
       if (updated !== html) sections[id] = updated;
     }
     await saveSections({...sections});
+    SECTION_IDS.forEach((id) => { bolumKayitli[id] = sections[id] ?? ''; });
     settings.value = {...settings.value, cv: cvSetting};
     dirty.value = false;
-    notify('Değişiklikler yayınlandı.');
+    kaydetZamani.value = new Date().toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'});
+    notify('Değişiklikler veritabanına kaydedildi.');
   } catch (e: any) {
     notify(e.message || 'Kaydedilemedi.', 'err');
   } finally {
@@ -776,7 +981,13 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
           </div>
         </div>
         <div class="bar-actions">
-          <span v-if="dirty" class="dirty-pill">Kaydedilmemiş değişiklik</span>
+          <span v-if="tab === 'icerik' && kirliBolumler.length" class="dirty-pill">
+            {{ kirliBolumler.length }} bölüm kaydedilmedi
+          </span>
+          <span v-else-if="tab === 'icerik' && kaydetZamani" class="saved-pill">
+            <i class="ri-checkbox-circle-line" aria-hidden="true"></i> {{ kaydetZamani }} kaydedildi
+          </span>
+          <span v-else-if="dirty" class="dirty-pill">Kaydedilmemiş değişiklik</span>
           <button class="btn btn-primary" :disabled="busy" @click="saveAll">
             <i class="ri-save-3-line" aria-hidden="true"></i> {{ busy ? 'Kaydediliyor…' : 'Değişiklikleri kaydet' }}
           </button>
@@ -794,21 +1005,133 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
       <p v-if="toast.text" class="toast" :class="toast.kind" role="status">{{ toast.text }}</p>
 
       <!-- İÇERİK -->
-      <section v-if="tab === 'icerik'" class="card">
+      <section v-if="tab === 'icerik'" class="card editor-card">
+        <!-- Bölüm seçici -->
         <div class="section-picker">
           <button v-for="id in SECTION_IDS" :key="id" type="button"
-                  :class="{active: activeSection === id}" @click="activeSection = id">
+                  :class="{active: activeSection === id, kirli: (sections[id] ?? '') !== (bolumKayitli[id] ?? '')}"
+                  @click="activeSection = id">
             {{ SECTION_LABELS[id] }}
+            <span v-if="(sections[id] ?? '') !== (bolumKayitli[id] ?? '')" class="dot" aria-label="kaydedilmemiş"></span>
           </button>
         </div>
-        <label class="editor-label">
-          <span>HTML içerik · {{ SECTION_LABELS[activeSection] }}</span>
-          <textarea v-model="sections[activeSection]" rows="20" spellcheck="false" @input="touch"
-                    :aria-label="SECTION_LABELS[activeSection] + ' içeriği'"></textarea>
-        </label>
-        <p class="muted small">
-          İçerik Nuxt sunucusunda sanitize edilir ve SSR ile basılır. Kaydettikten sonra
-          sayfayı yenileyerek sonucu görebilirsin.
+
+        <!-- Bölüm başlığı + durum -->
+        <div class="editor-head">
+          <div>
+            <h2>{{ SECTION_LABELS[activeSection] }}</h2>
+            <p class="muted small">{{ SECTION_HINTS[activeSection] }}</p>
+          </div>
+          <div class="editor-state">
+            <span v-if="bolumKirli" class="state-pill dirty">
+              <i class="ri-edit-circle-line" aria-hidden="true"></i> kaydedilmedi
+            </span>
+            <span v-else class="state-pill ok">
+              <i class="ri-checkbox-circle-line" aria-hidden="true"></i> güncel
+            </span>
+          </div>
+        </div>
+
+        <!-- Araç çubuğu -->
+        <div class="editor-tools">
+          <div class="tools-group" role="group" aria-label="Biçimlendirme">
+            <button type="button" class="tool" title="Kalın (Ctrl+B)" @click="sar('<strong>', '</strong>')"><strong>B</strong></button>
+            <button type="button" class="tool" title="İtalik" @click="sar('<em>', '</em>')"><em>I</em></button>
+            <button type="button" class="tool" title="Altı çizili" @click="sar('<u>', '</u>')"><u>U</u></button>
+            <button type="button" class="tool" title="Vurgu" @click="sar('<mark>', '</mark>')"><mark>H</mark></button>
+          </div>
+          <div class="tools-group">
+            <button type="button" class="tool" title="Bağlantı" @click="sar('<a href=&quot;https://&quot;>', '</a>')">
+              <i class="ri-link" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="tool" title="Paragraf" @click="ekle('\n<p>Metin…</p>\n')">P</button>
+            <button type="button" class="tool" title="Alt başlık" @click="ekle('\n<h2>Başlık</h2>\n')">H2</button>
+            <button type="button" class="tool" title="Liste" @click="ekle('\n<ul>\n  <li>Madde</li>\n</ul>\n')">
+              <i class="ri-list-unordered" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="tool" title="Satır sonu" @click="ekle('<br />')">↵</button>
+          </div>
+          <div class="tools-group tools-end">
+            <button type="button" class="tool" :class="{active: editorMod === 'yaz'}" @click="editorMod = 'yaz'">
+              <i class="ri-code-line" aria-hidden="true"></i> Kod
+            </button>
+            <button type="button" class="tool" :class="{active: editorMod === 'onizle'}" @click="editorMod = 'onizle'">
+              <i class="ri-eye-line" aria-hidden="true"></i> Önizle
+            </button>
+            <button type="button" class="tool" title="Bölünmüş görünüm"
+                    :class="{active: editorMod === 'bolunmus'}" @click="editorMod = 'bolunmus'">
+              <i class="ri-split-cells-horizontal" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Şablonlar -->
+        <details class="editor-templates">
+          <summary><i class="ri-magic-line" aria-hidden="true"></i> Hazır bloklar ekle</summary>
+          <div class="template-list">
+            <button v-for="t in (SECTION_TEMPLATES[activeSection] || [])" :key="t.etiket"
+                    type="button" class="chip" @click="sablonEkle(t.html)">+ {{ t.etiket }}</button>
+          </div>
+        </details>
+
+        <!-- Editör / önizleme -->
+        <div class="editor-body" :class="'mod-' + editorMod">
+          <div v-show="editorMod !== 'onizle'" class="editor-pane">
+            <div class="editor-bar">
+              <span class="bar-label">HTML</span>
+              <div class="bar-actions">
+                <input v-model="editorArama" type="search" placeholder="Ara…" class="find-input" />
+                <template v-if="editorArama">
+                  <span class="find-count">{{ aramaSayisi }} eşleşme</span>
+                  <input v-model="editorYeni" type="text" placeholder="şununla değiştir…" class="find-input" />
+                  <button type="button" class="link-btn"
+                          @click="bulDegistir(editorArama, editorYeni)">değiştir</button>
+                </template>
+                <button type="button" class="link-btn" @click="metniKopyala">metni kopyala</button>
+                <button type="button" class="link-btn" @click="htmlKopyala">HTML kopyala</button>
+                <button v-if="bolumKirli" type="button" class="link-btn danger" @click="geriAl">geri al</button>
+              </div>
+            </div>
+            <textarea ref="editorRef" v-model="sections[activeSection]" rows="22" spellcheck="false"
+                      @input="touch" class="editor-ta"
+                      :aria-label="SECTION_LABELS[activeSection] + ' HTML içeriği'"></textarea>
+            <div class="editor-foot">
+              <span>{{ (sections[activeSection] || '').length }} karakter</span>
+              <span>·</span>
+              <span>{{ (sections[activeSection] || '').split('\n').length }} satır</span>
+            </div>
+          </div>
+
+          <div v-show="editorMod !== 'yaz'" class="preview-pane">
+            <div class="editor-bar">
+              <span class="bar-label"><i class="ri-eye-line" aria-hidden="true"></i> Önizleme</span>
+              <span class="muted small">site stilleriyle</span>
+            </div>
+            <div class="preview-surface">
+              <div class="preview-inner" v-html="onizlemeHtml"></div>
+              <p v-if="!(sections[activeSection] || '').trim()" class="empty">
+                Bu bölüm boş — yedek içerik gösterilecek.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- HTML denetimi -->
+        <ul v-if="htmlSorunlari.length" class="html-check">
+          <li v-for="(sorun, i) in htmlSorunlari" :key="i" :class="sorun.tur">
+            <i :class="sorun.tur === 'hata' ? 'ri-error-warning-line' : 'ri-alert-line'" aria-hidden="true"></i>
+            {{ sorun.mesaj }}
+          </li>
+        </ul>
+        <p v-else class="html-check ok">
+          <i class="ri-shield-check-line" aria-hidden="true"></i>
+          HTML yapısı sağlam — kapanmayan etiket ya da eksik adres yok.
+        </p>
+
+        <p class="editor-note">
+          <i class="ri-information-line" aria-hidden="true"></i>
+          Kaydettiğinde içerik SQLite veritabanına yazılır. Ana sayfa statik HTML
+          olduğu için değişikliğin yayına girmesi yeniden derleme gerektirir.
         </p>
       </section>
 

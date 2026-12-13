@@ -77,8 +77,10 @@ export default defineNuxtConfig({
     preset: 'node-server',
     prerender: {
       crawlLinks: true,
-      routes: ['/', '/admin'],
-      ignore: ['/api']
+      // Yalnızca ana sayfa. /admin SPA'dır (ssr:false) — prerender edilemez,
+      // Node sunucusu tarafından 200.html kabuğuyla sunulur.
+      routes: ['/'],
+      ignore: ['/api', '/admin']
     },
     compressPublicAssets: true,
     // SQLite'ın WASM yedeği (Node <22) modül yüklenirken hazırlanır → top-level await.
