@@ -104,8 +104,27 @@ export function cerezSil(event: H3Event) {
 /* ---------------- kullanıcı ---------------- */
 
 export function kullaniciSayisi(): number {
-  const {n} = db().get('select count(*) as n from users', ) as {n: number};
+  const {n} = db().get('select count(*) as n from users') as {n: number};
   return n;
+}
+
+/** Veritabanında sahip/yönetici yetkili bir hesap var mı? */
+export function sahipVarMi(): boolean {
+  const {n} = db().get(
+    "select count(*) as n from users where role in ('owner','admin')"
+  ) as {n: number};
+  return n > 0;
+}
+
+/**
+ * Bir kullanıcının rolünü yükseltir. Yalnızca hiç sahip yokken çalışır —
+ * böylece kilitli kalan kurulum kurtarılabilir, ama yetki yükseltme
+ * kapısı sürekli açık kalmaz.
+ */
+export function ilkSahipYap(userId: string): boolean {
+  if (sahipVarMi()) return false;
+  db().run("update users set role = 'owner' where id = ?", userId);
+  return true;
 }
 
 export function kullaniciBul(email: string) {
@@ -127,7 +146,9 @@ export function kullaniciOlustur(email: string, sifre: string) {
   if (kullaniciBul(temiz)) {
     throw createError({statusCode: 409, statusMessage: 'Bu e-posta ile zaten bir hesap var.'});
   }
-  const rol = kullaniciSayisi() === 0 ? 'owner' : 'viewer';
+  // İlk hesap site sahibidir. Hiç sahip yoksa (ör. yalnızca görüntüleyici
+  // kalmışsa) yeni hesap sahip olur — aksi hâlde site kilitli kalır.
+  const rol = sahipVarMi() ? 'viewer' : 'owner';
   const id = randomUUID();
   db()
     .run('insert into users (id, email, password_hash, display_name, role) values (?, ?, ?, ?, ?)', id, temiz, sifreHashle(String(sifre)), temiz.split('@')[0], rol);

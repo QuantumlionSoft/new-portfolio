@@ -13,7 +13,9 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      htmlAttrs: {lang: 'tr'},
+      // data-theme ZORUNLU: tüm renk değişkenleri [data-theme=...] altında tanımlı.
+      // Burada varsayılan verilmezse panel gibi ayrı sayfalar renksiz (beyaz) açılır.
+      htmlAttrs: {lang: 'tr', 'data-theme': 'dark'},
       title: 'Kaan Ergün | Full Stack Yazılım Geliştirici',
       meta: [
         {charset: 'utf-8'},

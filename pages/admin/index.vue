@@ -3,7 +3,7 @@ import {ref, reactive, computed, onMounted, onBeforeUnmount, nextTick} from 'vue
 import {SECTION_IDS, SECTION_LABELS, getSections, saveSections, getSettings, saveSetting} from '~/utils/admin/content';
 import {SECTION_HINTS, SECTION_TEMPLATES} from '~/utils/sections';
 import {sanitizePreview} from '~/utils/preview-sanitize';
-import {girisYap, kayitOl, cikisYap, aktifKullanici, kurulumDurumu} from '~/utils/admin/api';
+import {girisYap, kayitOl, cikisYap, aktifKullanici, kurulumDurumu, sahipOl} from '~/utils/admin/api';
 import {
   bolumleriGetir,
   mesajlariGetir,
@@ -40,6 +40,7 @@ const email = ref('');
 const password = ref('');
 const loginError = ref('');
 const sifreGorunur = ref(false);
+const sahipYok = ref(false);
 const authMode = ref<'login' | 'register'>('login');
 const registerInfo = ref('');
 
@@ -304,7 +305,16 @@ async function enterPanel() {
   try {
     const bilgi = await aktifKullanici();
     profile.value = bilgi.profile ?? null;
-    if (!isAdmin.value) return;
+    if (!isAdmin.value) {
+      // Yetkisiz ekranı için: acaba sitede sahip var mı?
+      try {
+        const d = await kurulumDurumu();
+        sahipYok.value = !d.sahip_var;
+      } catch {
+        sahipYok.value = false;
+      }
+      return;
+    }
     await Promise.all([loadContent(), loadMessages(), loadMedia(), loadCvFiles()]);
   } catch (e: any) {
     notify('Veriler yüklenemedi: ' + (e.message || e), 'err');
@@ -355,6 +365,22 @@ onBeforeUnmount(() => {
   unsub?.();
   window.removeEventListener('keydown', kisayol);
 });
+
+/** Yetkisiz ekrandan kendi hesabını sahip yapar (yalnızca sahip yokken). */
+async function sahipYap() {
+  busy.value = true;
+  try {
+    const y = await sahipOl();
+    profile.value = y.profile;
+    user.value = y.user;
+    notify('Artık site sahibisiniz.');
+    await enterPanel();
+  } catch (e: any) {
+    notify(e.message || 'Yetki verilemedi.', 'err');
+  } finally {
+    busy.value = false;
+  }
+}
 
 async function login() {
   loginError.value = '';
@@ -1014,11 +1040,37 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
     </div>
 
     <!-- yetkisiz -->
-    <div v-else-if="!isAdmin" class="login-card">
-      <h2>Yetkisiz hesap</h2>
-      <p>{{ profile?.email || user.email }} hesabının içerik düzenleme yetkisi yok.</p>
-      <p class="muted small">Site sahibi bu hesabın rolünü “admin” yapmalı.</p>
-      <button class="btn btn-ghost btn-block" @click="logout">Çıkış yap</button>
+    <div v-else-if="!isAdmin" class="auth-wrap">
+      <div class="login-card">
+        <div class="login-head">
+          <span class="login-icon warn">
+            <i class="ri-shield-keyhole-line" aria-hidden="true"></i>
+          </span>
+          <h2>Yetkisiz hesap</h2>
+          <p class="muted">
+            <strong>{{ profile?.email || user.email }}</strong> hesabının içerik düzenleme yetkisi yok.
+          </p>
+        </div>
+
+        <p v-if="sahipYok" class="form-msg ok" role="status">
+          <i class="ri-information-line" aria-hidden="true"></i>
+          Sitede henüz bir sahip hesabı yok. Bu hesabı sahip yapabilirsiniz.
+        </p>
+        <p v-else class="form-msg err">
+          <i class="ri-lock-line" aria-hidden="true"></i>
+          Sitenin bir sahibi var. Yetki için o hesapla giriş yapmalısınız.
+        </p>
+
+        <button v-if="sahipYok" class="btn btn-primary btn-block" :disabled="busy" @click="sahipYap">
+          <i v-if="busy" class="ri-loader-4-line spin" aria-hidden="true"></i>
+          <i v-else class="ri-vip-crown-line" aria-hidden="true"></i>
+          {{ busy ? 'Yetki veriliyor…' : 'Bu hesabı site sahibi yap' }}
+        </button>
+
+        <p class="login-foot">
+          <button type="button" class="inline-link" @click="logout">Çıkış yap</button>
+        </p>
+      </div>
     </div>
 
     <!-- PANEL -->

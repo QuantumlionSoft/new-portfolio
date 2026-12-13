@@ -65,7 +65,16 @@ export async function aktifKullanici(): Promise<{user: Profil | null; profile: P
   }
 }
 
-export async function kurulumDurumu(): Promise<{kurulum_gerekli: boolean; kullanici_sayisi: number}> {
+/** Kurtarma: hiç sahip yokken oturumdaki kullanıcıyı sahip yapar. */
+export async function sahipOl(): Promise<{user: Profil; profile: Profil}> {
+  return istek('/api/admin/sahip-ol', {method: 'POST'});
+}
+
+export async function kurulumDurumu(): Promise<{
+  kurulum_gerekli: boolean;
+  kullanici_sayisi: number;
+  sahip_var: boolean;
+}> {
   return istek('/api/setup-status');
 }
 
