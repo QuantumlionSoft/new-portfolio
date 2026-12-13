@@ -1,18 +1,25 @@
 import {defineNuxtConfig} from 'nuxt/config';
 
-// Veri ve dosyalar yerelde (SQLite + .data/uploads); bulut servisi gerekmez.
+// Tamamen statik site: sunucu, veritabanı ve derleme adımı yok.
+// Panel tarayıcıda çalışır (localStorage); iletişim formu mailto ile açılır.
 const SITE_URL = process.env.SITE_URL || 'http://localhost:3000';
-// İletişim formu bildirimlerinin gideceği adres (FormSubmit ile e-posta atılır).
+// İletişim formunun yönlendirdiği adres.
 const CONTACT_EMAIL = process.env.CONTACT_EMAIL || 'kaanergun78@gmail.com';
 
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
   devtools: {enabled: false},
-  ssr: true,
+  ssr: false,
+  experimental: {
+    // Tüm JavaScript/CSS HTML'in içine gömülür: tek dosya, sıfır ek istek.
+    // Statik sunucuda MIME/önbellek ayarı ne olursa olsun site açılır.
+    inlineSSRStyles: true,
+    payloadExtraction: false
+  },
 
   app: {
     head: {
-      htmlAttrs: {lang: 'tr', 'data-theme': 'dark'},
+      htmlAttrs: {lang: 'tr'},
       title: 'Kaan Ergün | Full Stack Yazılım Geliştirici',
       meta: [
         {charset: 'utf-8'},
@@ -42,13 +49,11 @@ export default defineNuxtConfig({
       ],
       link: [
         {rel: 'icon', type: 'image/png', href: '/assets/logo-black.png'},
-        {rel: 'preconnect', href: 'https://fonts.googleapis.com'},
-        {rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: ''},
-        {
-          rel: 'stylesheet',
-          href: 'https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'
-        },
-        {rel: 'stylesheet', href: 'https://cdn.jsdelivr.net/npm/remixicon@4.3.0/fonts/remixicon.css'}
+        // Yazı tipleri ve ikonlar SİTE İÇİNDE: CDN yok, internet gerekmez.
+        // (Eski Android telefonda çevrimdışı/LAN erişiminde de tam görünür.)
+        {rel: 'preload', href: '/vendor/fonts/inter-latin-wght-normal.woff2', as: 'font', type: 'font/woff2', crossorigin: ''},
+        {rel: 'stylesheet', href: '/vendor/fonts.css'},
+        {rel: 'stylesheet', href: '/vendor/remixicon.css'}
       ]
     }
   },
@@ -63,27 +68,22 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
-    // Panelden yapılan düzenlemeler anında yayına yansısın diye ISR kapalı.
-    // (Kişisel portfolyo trafiğinde SSR maliyeti önemsiz.)
-    '/': {swr: false},
-    '/admin/**': {ssr: false, headers: {'X-Robots-Tag': 'noindex, nofollow'}},
-    '/assets/**': {headers: {'cache-control': 'public, max-age=31536000, immutable'}},
-    '/api/contact': {cors: false}
+    // Statik site: tüm sayfalar derleme zamanında HTML olarak üretilir.
+    // /assets statik dosya sunucusundan gelir; /api uçları hiç yok.
+    '/assets/**': {headers: {'cache-control': 'public, max-age=31536000, immutable'}}
   },
 
-  // İçerik yerel SQLite'tan SSR ile gelir; statik varlıklar CDN'de kalır.
-  // Yerel çalıştırma için preset gerekmez (node-server varsayılan).
+  // Statik üretim: her rota prerender edilir → .output/public tam bir web sitesi.
+  // Sunucu (Node) gerekmez; herhangi bir statik sunucu ya da dosya yeter.
   nitro: {
-    preset: process.env.VERCEL ? 'vercel' : 'node-server',
-    compressPublicAssets: true,
-    // Top-level await gerekli: SQLite'ın WASM derlemesi (Node <22 yedeği)
-    // modül yüklenirken bir kez hazırlanır, sonrası tamamen senkron çalışır.
-    esbuild: {
-      options: {target: 'esnext'}
+    preset: 'static',
+    prerender: {
+      crawlLinks: true,
+      routes: ['/', '/admin']
     },
-    // sql.js, .output içine gömülsün (telefonda node_modules olmayacak).
-    externals: {
-      inline: ['sql.js']
-    }
-  }
+    compressPublicAssets: true,
+    // Tek HTML dosyası: _nuxt yüklenemese bile sayfa çalışır.
+    inlineDynamicImports: true
+  },
+
 });

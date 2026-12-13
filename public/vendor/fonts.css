@@ -1,0 +1,35 @@
+/* Yerel yazı tipleri — CDN yok, internet gerekmez.
+   Türkçe karakterler (ç ğ ı ö ş ü) latin + latin-ext kümelerinde bulunur;
+   fontsource "latin" kümesi Türkçe'yi kapsar. */
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/vendor/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 700;
+  src: url('/vendor/fonts/space-grotesk-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/vendor/fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url('/vendor/fonts/jetbrains-mono-latin-500-normal.woff2') format('woff2');
+}

@@ -36,7 +36,7 @@ export function applyCvLink(html: string, cvUrl: string): string {
 }
 
 /**
- * Tarayıcı önbelleğine takılmayan, her istekte güncel CV'yi çözen adres.
- * `/api/cv` 302 ile gerçek dosyaya yönlendirir.
+ * CV dosyasının adresi. Statik sitede dosya doğrudan sunulur (sunucu yönlendirmesi
+ * yok). Panelden farklı bir adres girilirse `cvAdresi()` onu döndürür.
  */
-export const CV_ENTRY_PATH = '/api/cv';
+export const CV_ENTRY_PATH = '/assets/Kaan_Ergun_CV.pdf';

@@ -10,10 +10,13 @@ import {
   dosyalariGetir,
   dosyaYukle,
   dosyaKaldir,
-  ayarlariGetir
+  ayarlariGetir,
+  mailTest as mailTestiCalistir,
+  resendMail as resendMailiCalistir
 } from '~/utils/admin/api';
 import {normalizeCvUrl, isValidCvUrl} from '~/utils/cv-url';
 import {applyCvLink} from '~/utils/cv-link-html';
+import {cvAdresi} from '~/utils/statik-depo';
 
 definePageMeta({ssr: false, layout: false});
 useHead({
@@ -229,7 +232,7 @@ async function saveAll() {
 
     // İçerik HTML'indeki eski CV bağlantıları da güncellenir; böylece birden
     // fazla CV butonu kalırsa hepsi aynı dosyayı gösterir.
-    const cvForLinks = '/api/cv';
+    const cvForLinks = cvAdresi();
     for (const id of Object.keys(sections)) {
       const html = sections[id];
       if (typeof html !== 'string' || !html) continue;
@@ -285,7 +288,7 @@ async function runCvDiagnostics() {
       detail: stale.length ? `Eski bağlantı var: ${stale.map((r: any) => r.id).join(', ')}` : 'Temiz — tüm CV butonları güncel adresi kullanıyor'
     });
 
-    const resolved = '/api/cv';
+    const resolved = cvAdresi();
     try {
       const head = await fetch(resolved, {method: 'HEAD', cache: 'no-store'});
       out.push({
@@ -332,9 +335,9 @@ async function testMail() {
   testingMail.value = true;
   mailTest.value = null;
   try {
-    mailTest.value = await $fetch('/api/contact/test', {method: 'POST'});
+    mailTest.value = await mailTestiCalistir();
   } catch (e: any) {
-    mailTest.value = {ok: false, to: '', error: e?.data?.statusMessage || e.message, hint: 'Sunucu yanıtı alınamadı.'};
+    mailTest.value = {ok: false, to: '', error: e?.message || String(e), hint: 'Sunucu yok (statik site).'};
   } finally {
     testingMail.value = false;
   }
@@ -344,16 +347,13 @@ async function testMail() {
 async function resendMail(msg: any) {
   resending.value = msg.id;
   try {
-    const res = await $fetch<{mailed?: boolean; error?: string}>('/api/contact/resend', {
-      method: 'POST',
-      body: {id: msg.id}
-    });
+    const res = await resendMailiCalistir(msg);
     const ok = !!res.mailed;
     msg.mail_status = ok ? 'sent' : 'failed';
     msg.mail_error = res.error || null;
     notify(ok ? 'Bildirim e-postası gönderildi.' : 'Gönderilemedi: ' + (res.error || 'bilinmeyen hata'), ok ? 'ok' : 'err');
   } catch (e: any) {
-    notify(e?.data?.statusMessage || e.message || 'Gönderilemedi.', 'err');
+    notify(e?.message || 'Gönderilemedi.', 'err');
   } finally {
     resending.value = null;
   }
@@ -582,7 +582,7 @@ async function uploadCv() {
     for (const id of Object.keys(sections)) {
       const html = sections[id];
       if (typeof html !== 'string' || !html) continue;
-      const updated = applyCvLink(html, '/api/cv');
+      const updated = applyCvLink(html, cvAdresi());
       if (updated !== html) sections[id] = updated;
     }
     await saveSections({...sections});
@@ -891,8 +891,8 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
             <strong v-else class="cv-hero-name">Henüz CV yayınlanmadı</strong>
           </div>
           <div class="cv-hero-actions">
-            <a href="/api/cv" target="_blank" rel="noopener" class="btn btn-ghost small-btn">
-              <i class="ri-open-in-new-line" aria-hidden="true"></i> /api/cv
+            <a :href="cvAdresi()" target="_blank" rel="noopener" class="btn btn-ghost small-btn">
+              <i class="ri-open-in-new-line" aria-hidden="true"></i> CV'yi aç
             </a>
             <button type="button" class="btn btn-ghost small-btn" :disabled="listeBusy" @click="loadCvFiles">
               <i class="ri-refresh-line" :class="{'spin': listeBusy}" aria-hidden="true"></i> Yenile

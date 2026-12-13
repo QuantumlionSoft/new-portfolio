@@ -1,7 +1,7 @@
 // Tarayıcı tarafı etkileşimler: tema, menü, scroll spy, filtre, form
 const THEME_KEY = 'ke-theme';
 
-export function initPortfolio({contactEndpoint = '/api/contact', cvUrl = ''} = {}) {
+export function initPortfolio({contactEndpoint = '', cvUrl = ''} = {}) {
   const $ = (s: string, c: ParentNode = document) => c.querySelector(s) as HTMLElement | null;
   const $$ = (s: string, c: ParentNode = document) => [...c.querySelectorAll(s)] as HTMLElement[];
 
@@ -176,37 +176,62 @@ function bindContactForm(endpoint: string) {
   const note = form.querySelector<HTMLElement>('.form-note') || document.getElementById('formNote');
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
 
-  form.addEventListener('submit', async (e) => {
+  // Statik sitede sunucu yok: mesaj doğrudan e-posta istemcisinde hazırlanır.
+  // (endpoint verilirse eski davranış korunur.)
+  const epostaIleGonder = !endpoint;
+
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(form);
+    const name = String(fd.get('name') || '');
+    const email = String(fd.get('email') || '');
+    const subject = String(fd.get('subject') || '');
+    const message = String(fd.get('message') || '');
+
+    if (!message.trim()) {
+      if (note) note.textContent = 'Lütfen bir mesaj yazın.';
+      return;
+    }
+
+    if (epostaIleGonder) {
+      const baslik = encodeURIComponent(subject || `Portfolyo iletişim — ${name}`);
+      const govde = encodeURIComponent(
+        `${message}\n\n—\n${name}\n${email}`
+      );
+      // E-posta istemcisini aç; ziyaretçi kendi adresinden gönderir.
+      window.location.href = `mailto:kaanergun78@gmail.com?subject=${baslik}&body=${govde}`;
+      if (note) {
+        note.textContent = 'E-posta uygulamanız açıldı — mesajı oradan gönderebilirsiniz.';
+      }
+      return;
+    }
+
+    // Sunucu uç noktası varsa eski yol.
     const original = button?.innerHTML || '';
     if (button) {
       button.disabled = true;
       button.innerHTML = '<i class="ri-loader-4-line" aria-hidden="true"></i> Gönderiliyor…';
     }
     if (note) note.textContent = '';
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          name: fd.get('name'),
-          email: fd.get('email'),
-          subject: fd.get('subject'),
-          message: fd.get('message')
-        })
+    fetch(endpoint, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name, email, subject, message})
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.statusMessage || data.message || 'Mesaj gönderilemedi.');
+        if (note) note.textContent = 'Mesajınız iletildi. En kısa sürede dönüş yapacağım.';
+        form.reset();
+      })
+      .catch((err: any) => {
+        if (note) note.textContent = err.message || 'Mesaj gönderilemedi.';
+      })
+      .finally(() => {
+        if (button) {
+          button.disabled = false;
+          button.innerHTML = original;
+        }
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.statusMessage || data.message || 'Mesaj gönderilemedi.');
-      if (note) note.textContent = 'Mesajınız iletildi. En kısa sürede dönüş yapacağım.';
-      form.reset();
-    } catch (err: any) {
-      if (note) note.textContent = err.message || 'Mesaj gönderilemedi.';
-    } finally {
-      if (button) {
-        button.disabled = false;
-        button.innerHTML = original;
-      }
-    }
   });
 }

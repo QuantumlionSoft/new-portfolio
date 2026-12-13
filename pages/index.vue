@@ -1,32 +1,36 @@
 <script setup lang="ts">
 import {FALLBACK_SECTIONS} from '~/utils/fallback-content';
-import {applyCvLink, CV_ENTRY_PATH} from '~/utils/cv-link-html';
-
-interface Section { id: string; label: string; body: string; sort_order: number }
-interface ContentResponse { sections: Section[]; settings: Record<string, any> }
+import {applyCvLink} from '~/utils/cv-link-html';
+import {bolumHtml, cvAdresi} from '~/utils/statik-depo';
 
 const SECTIONS = ['hakkimda', 'deneyim', 'projeler', 'beceriler', 'egitim', 'iletisim'] as const;
 
-const {data} = await useFetch<ContentResponse>('/api/content', {
-  key: 'site-content',
-  default: () => ({sections: [], settings: {}})
+// STATİK SİTE: sayfa derleme zamanında yedek içerikle üretilir.
+// Tarayıcıda localStorage'da kayıtlı bir düzenleme varsa (panelden yapılmış)
+// sayfa yüklenince o uygulanır. Sunucu/API çağrısı yok.
+const bolumler = ref<Record<string, string>>({});
+
+function doldur() {
+  const yeni: Record<string, string> = {};
+  for (const id of SECTIONS) yeni[id] = applyCvLink(bolumHtml(id), cvAdresi());
+  bolumler.value = yeni;
+}
+
+doldur();
+onMounted(() => {
+  doldur();
 });
 
-const settings = computed(() => data.value?.settings || {});
-// CV her zaman /api/cv üzerinden açılır: sunucu o an güncel dosyaya yönlendirir.
-// Böylece tarayıcı önbelleği eski PDF'i gösteremez.
-const cvUrl = CV_ENTRY_PATH;
-const themeMode = computed(() => (settings.value?.theme?.mode === 'light' ? 'light' : 'dark'));
-
-/** Sunucudan gelen (sanitize edilmiş) içerik; yoksa statik yedek. */
+/** Bölüm HTML'i: kayıt varsa o, yoksa statik yedek. */
 function sectionHtml(id: string): string {
-  const row = data.value?.sections?.find((s) => s.id === id);
-  const html = row && typeof row.body === 'string' && row.body.trim() ? row.body : FALLBACK_SECTIONS[id] || '';
-  return applyCvLink(html, cvUrl);
+  return (
+    bolumler.value[id] ||
+    applyCvLink(FALLBACK_SECTIONS[id] || '', cvAdresi())
+  );
 }
 
 useHead({
-  htmlAttrs: {lang: 'tr', 'data-theme': themeMode.value},
+  htmlAttrs: {lang: 'tr'},
   script: [
     {
       key: 'ldjson',
@@ -50,13 +54,8 @@ useHead({
 
 onMounted(async () => {
   const {initPortfolio} = await import('~/utils/portfolio-client');
-  initPortfolio({contactEndpoint: '/api/contact', cvUrl});
-  // görüntüleme sayacı (sessiz)
-  fetch('/api/views', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({path: location.pathname, referrer: document.referrer})
-  }).catch(() => {});
+  // İletişim formu: sunucu yok → mailto ile e-posta istemcisi açılır.
+  initPortfolio({contactEndpoint: '', cvUrl: cvAdresi()});
 });
 </script>
 
@@ -101,7 +100,7 @@ onMounted(async () => {
       </nav>
 
       <div class="sb-bottom">
-        <a :href="cvUrl" target="_blank" rel="noopener" class="btn btn-primary btn-block">
+        <a :href="cvAdresi()" target="_blank" rel="noopener" class="btn btn-primary btn-block">
           <i class="ri-download-2-line"></i> CV İndir
         </a>
         <div class="sb-social">
