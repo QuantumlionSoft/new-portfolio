@@ -5,8 +5,8 @@
 //
 // Veritabanı dosyası proje kökünde `.data/portfolio.db`, yüklenen dosyalar
 // `.data/uploads/` altında tutulur. İkisi de .gitignore'da.
-import {DatabaseSync} from 'node:sqlite';
-import {mkdirSync, existsSync} from 'node:fs';
+import {mkdirSync} from 'node:fs';
+import {depoAc, depoTuru, type Depo} from './db-yedek';
 import {join, resolve} from 'node:path';
 import {FALLBACK_SECTIONS} from '~/utils/fallback-content';
 import {SECTION_LABELS, SECTION_IDS} from '~/utils/sections';
@@ -14,13 +14,14 @@ import {SECTION_LABELS, SECTION_IDS} from '~/utils/sections';
 export const DATA_DIR = resolve(process.cwd(), '.data');
 export const UPLOAD_DIR = join(DATA_DIR, 'uploads');
 export const DB_PATH = join(DATA_DIR, 'portfolio.db');
+// Node <22'de (yerleşik sqlite yok) veriler bu JSON dosyasında tutulur.
 
 export {SECTION_LABELS, SECTION_IDS};
 
-let bag: DatabaseSync | null = null;
+let bag: Depo | null = null;
 
 /** Şemayı kurar (ilk çalıştırmada) ve yedek içerikle tohumlar. */
-function hazirla(d: DatabaseSync) {
+function hazirla(d: Depo) {
   d.exec(`
     create table if not exists users (
       id            text primary key,
@@ -79,32 +80,35 @@ function hazirla(d: DatabaseSync) {
   `);
 
   // Bölümler boşsa mevcut içerikle tohumla.
-  const {n} = d.prepare('select count(*) as n from content_sections').get() as {n: number};
+  const {n} = d.get('select count(*) as n from content_sections') as {n: number};
   if (n === 0) {
-    const ins = d.prepare(
-      'insert into content_sections (id, label, body, sort_order, published) values (?, ?, ?, ?, 1)'
-    );
     SECTION_IDS.forEach((id, i) => {
-      ins.run(id, SECTION_LABELS[id], FALLBACK_SECTIONS[id] ?? '', i + 1);
+      d.run(
+        'insert into content_sections (id, label, body, sort_order, published) values (?, ?, ?, ?, 1)',
+        id,
+        SECTION_LABELS[id],
+        FALLBACK_SECTIONS[id] ?? '',
+        i + 1
+      );
     });
   }
 }
 
-/** Tekil veritabanı bağlantısı. */
-export function db(): DatabaseSync {
+/** Tekil veritabanı bağlantısı. Node sürümüne göre SQLite ya da JSON. */
+export function db(): Depo {
   if (bag) return bag;
   mkdirSync(UPLOAD_DIR, {recursive: true});
-  bag = new DatabaseSync(DB_PATH);
-  // WAL: aynı anda okuma + yazma; foreign_keys: bütünlük.
-  bag.exec('pragma journal_mode = WAL;');
-  bag.exec('pragma foreign_keys = ON;');
+  bag = depoAc(DB_PATH);
   hazirla(bag);
   return bag;
 }
 
+/** Aktif SQLite taşıyıcısı: 'sqlite' (Node 22+, yerleşik) veya 'sqlite-wasm' (sql.js). */
+export const dbTuru = depoTuru;
+
 /** Site ayarlarını anahtar→değer olarak okur. */
 export function ayarlarOku(): Record<string, any> {
-  const rows = db().prepare('select key, value from site_settings').all() as {
+  const rows = db().all('select key, value from site_settings') as {
     key: string;
     value: string;
   }[];
@@ -122,15 +126,12 @@ export function ayarlarOku(): Record<string, any> {
 /** Tek bir ayarı yazar (JSON olarak). */
 export function ayarYaz(key: string, value: any, userId?: string | null) {
   db()
-    .prepare(
-      `insert into site_settings (key, value, updated_at, updated_by)
+    .run(`insert into site_settings (key, value, updated_at, updated_by)
        values (?, ?, datetime('now'), ?)
        on conflict(key) do update set
          value = excluded.value,
          updated_at = datetime('now'),
-         updated_by = excluded.updated_by`
-    )
-    .run(key, JSON.stringify(value ?? null), userId ?? null);
+         updated_by = excluded.updated_by`, key, JSON.stringify(value ?? null), userId ?? null);
 }
 
 /** Yayınlanan bölümleri sıralı getirir. */
@@ -138,7 +139,7 @@ export function bolumlerOku(yayindaOlmayanlarDa = false) {
   const sql = yayindaOlmayanlarDa
     ? 'select id, label, body, sort_order, published, updated_at from content_sections order by sort_order'
     : 'select id, label, body, sort_order, published, updated_at from content_sections where published = 1 order by sort_order';
-  return db().prepare(sql).all() as {
+  return db().all(sql, ) as {
     id: string;
     label: string;
     body: string;
@@ -151,15 +152,12 @@ export function bolumlerOku(yayindaOlmayanlarDa = false) {
 /** Bölüm gövdesini yazar. */
 export function bolumYaz(id: string, body: string, userId?: string | null) {
   db()
-    .prepare(
-      `insert into content_sections (id, label, body, sort_order, published, updated_at, updated_by)
+    .run(`insert into content_sections (id, label, body, sort_order, published, updated_at, updated_by)
        values (?, ?, ?, ?, 1, datetime('now'), ?)
        on conflict(id) do update set
          body = excluded.body,
          updated_at = datetime('now'),
-         updated_by = excluded.updated_by`
-    )
-    .run(id, SECTION_LABELS[id] ?? id, body, SECTION_IDS.indexOf(id) + 1, userId ?? null);
+         updated_by = excluded.updated_by`, id, SECTION_LABELS[id] ?? id, body, SECTION_IDS.indexOf(id) + 1, userId ?? null);
 }
 
 export {existsSync};

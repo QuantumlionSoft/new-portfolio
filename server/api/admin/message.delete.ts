@@ -8,6 +8,6 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => ({}));
   const id = String(body?.id || '');
   if (!id) throw createError({statusCode: 400, statusMessage: 'Mesaj kimliği gerekli.'});
-  const bilgi = db().prepare('delete from contact_messages where id = ?').run(id);
+  const bilgi = db().run('delete from contact_messages where id = ?', id);
   return {ok: bilgi.changes > 0};
 });

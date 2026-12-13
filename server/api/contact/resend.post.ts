@@ -10,14 +10,12 @@ export default defineEventHandler(async (event) => {
   if (!id) throw createError({statusCode: 400, statusMessage: 'Geçersiz mesaj kimliği.'});
 
   const msg = db()
-    .prepare('select id, name, email, subject, message from contact_messages where id = ?')
-    .get(id) as {id: string; name: string; email: string; subject: string; message: string} | undefined;
+    .get('select id, name, email, subject, message from contact_messages where id = ?', id) as {id: string; name: string; email: string; subject: string; message: string} | undefined;
   if (!msg) throw createError({statusCode: 404, statusMessage: 'Mesaj bulunamadı.'});
 
   const result = await sendContactNotification(msg);
   db()
-    .prepare('update contact_messages set mail_status = ?, mail_error = ? where id = ?')
-    .run(result.ok ? 'sent' : 'failed', result.ok ? null : (result.error ?? '').slice(0, 500), id);
+    .run('update contact_messages set mail_status = ?, mail_error = ? where id = ?', result.ok ? 'sent' : 'failed', result.ok ? null : (result.error ?? '').slice(0, 500), id);
 
   return {mailed: result.ok, error: result.error ?? null};
 });

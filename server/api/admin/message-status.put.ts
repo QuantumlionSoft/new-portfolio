@@ -13,6 +13,6 @@ export default defineEventHandler(async (event) => {
   if (!id || !DURUMLAR.includes(status)) {
     throw createError({statusCode: 400, statusMessage: 'Geçersiz mesaj veya durum.'});
   }
-  const bilgi = db().prepare('update contact_messages set status = ? where id = ?').run(status, id);
+  const bilgi = db().run('update contact_messages set status = ? where id = ?', status, id);
   return {ok: bilgi.changes > 0, id, status};
 });

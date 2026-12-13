@@ -3,8 +3,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event).catch(() => ({}));
   try {
     db()
-      .prepare('insert into page_views (path, referrer) values (?, ?)')
-      .run(
+      .run('insert into page_views (path, referrer) values (?, ?)', 
         String(body?.path || '/').slice(0, 200),
         body?.referrer ? String(body.referrer).slice(0, 500) : null
       );

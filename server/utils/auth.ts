@@ -42,28 +42,24 @@ export function oturumOlustur(userId: string): string {
   const token = randomBytes(32).toString('base64url');
   const bitis = new Date(Date.now() + OTURUM_GUN * 86400_000).toISOString();
   db()
-    .prepare('insert into sessions (token_hash, user_id, expires_at) values (?, ?, ?)')
-    .run(ozetle(token), userId, bitis);
+    .run('insert into sessions (token_hash, user_id, expires_at) values (?, ?, ?)', ozetle(token), userId, bitis);
   // Süresi geçen oturumları temizle.
-  db().prepare("delete from sessions where expires_at < datetime('now')").run();
+  db().run("delete from sessions where expires_at < datetime('now')", );
   return token;
 }
 
 export function oturumCoz(token: string | undefined | null): OturumKullanici | null {
   if (!token) return null;
   const row = db()
-    .prepare(
-      `select u.id, u.email, u.role, u.display_name
+    .get(`select u.id, u.email, u.role, u.display_name
          from sessions s join users u on u.id = s.user_id
-        where s.token_hash = ? and s.expires_at > datetime('now')`
-    )
-    .get(ozetle(token)) as OturumKullanici | undefined;
+        where s.token_hash = ? and s.expires_at > datetime('now')`, ozetle(token)) as OturumKullanici | undefined;
   return row ?? null;
 }
 
 export function oturumSil(token: string | undefined | null) {
   if (!token) return;
-  db().prepare('delete from sessions where token_hash = ?').run(ozetle(token));
+  db().run('delete from sessions where token_hash = ?', ozetle(token));
 }
 
 export function cerezAyarla(event: H3Event, token: string) {
@@ -83,14 +79,13 @@ export function cerezSil(event: H3Event) {
 /* ---------------- kullanıcı ---------------- */
 
 export function kullaniciSayisi(): number {
-  const {n} = db().prepare('select count(*) as n from users').get() as {n: number};
+  const {n} = db().get('select count(*) as n from users', ) as {n: number};
   return n;
 }
 
 export function kullaniciBul(email: string) {
   return db()
-    .prepare('select id, email, password_hash, role, display_name from users where email = ?')
-    .get(String(email || '').trim().toLowerCase()) as
+    .get('select id, email, password_hash, role, display_name from users where email = ?', String(email || '').trim().toLowerCase()) as
     | {id: string; email: string; password_hash: string; role: string; display_name: string}
     | undefined;
 }
@@ -110,10 +105,7 @@ export function kullaniciOlustur(email: string, sifre: string) {
   const rol = kullaniciSayisi() === 0 ? 'owner' : 'viewer';
   const id = randomUUID();
   db()
-    .prepare(
-      'insert into users (id, email, password_hash, display_name, role) values (?, ?, ?, ?, ?)'
-    )
-    .run(id, temiz, sifreHashle(String(sifre)), temiz.split('@')[0], rol);
+    .run('insert into users (id, email, password_hash, display_name, role) values (?, ?, ?, ?, ?)', id, temiz, sifreHashle(String(sifre)), temiz.split('@')[0], rol);
   return {id, email: temiz, role: rol, display_name: temiz.split('@')[0]};
 }
 

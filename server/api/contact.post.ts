@@ -41,11 +41,8 @@ export default defineEventHandler(async (event) => {
   const id = randomUUID();
   try {
     db()
-      .prepare(
-        `insert into contact_messages (id, name, email, subject, message, status, mail_status)
-         values (?, ?, ?, ?, ?, 'new', 'unknown')`
-      )
-      .run(id, name.slice(0, 120), email.slice(0, 200), subject, message.slice(0, 5000));
+      .run(`insert into contact_messages (id, name, email, subject, message, status, mail_status)
+         values (?, ?, ?, ?, ?, 'new', 'unknown')`, id, name.slice(0, 120), email.slice(0, 200), subject, message.slice(0, 5000));
   } catch (e: any) {
     console.error('[contact] SQLite hatası:', e?.message || e);
     throw createError({statusCode: 502, statusMessage: 'Mesaj şu anda kaydedilemedi. Lütfen tekrar deneyin.'});
@@ -58,8 +55,7 @@ export default defineEventHandler(async (event) => {
   // Teslim sonucu mesaja işlenir: panelde "mail gitti/gitmedi" olarak görünür.
   try {
     db()
-      .prepare('update contact_messages set mail_status = ?, mail_error = ? where id = ?')
-      .run(delivered.ok ? 'sent' : 'failed', delivered.ok ? null : (delivered.error ?? 'bilinmeyen hata').slice(0, 500), id);
+      .run('update contact_messages set mail_status = ?, mail_error = ? where id = ?', delivered.ok ? 'sent' : 'failed', delivered.ok ? null : (delivered.error ?? 'bilinmeyen hata').slice(0, 500), id);
   } catch (e: any) {
     console.error('[contact] mail durumu yazılamadı:', e?.message || e);
   }

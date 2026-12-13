@@ -75,6 +75,15 @@ export default defineNuxtConfig({
   // Yerel çalıştırma için preset gerekmez (node-server varsayılan).
   nitro: {
     preset: process.env.VERCEL ? 'vercel' : 'node-server',
-    compressPublicAssets: true
+    compressPublicAssets: true,
+    // Top-level await gerekli: SQLite'ın WASM derlemesi (Node <22 yedeği)
+    // modül yüklenirken bir kez hazırlanır, sonrası tamamen senkron çalışır.
+    esbuild: {
+      options: {target: 'esnext'}
+    },
+    // sql.js, .output içine gömülsün (telefonda node_modules olmayacak).
+    externals: {
+      inline: ['sql.js']
+    }
   }
 });
