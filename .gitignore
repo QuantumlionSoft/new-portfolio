@@ -1,0 +1,20 @@
+# Nuxt
+.nuxt/
+.output/
+.data/
+dist/
+
+# bağımlılıklar
+node_modules/
+
+# ortam
+.env
+.env.*
+!.env.example
+
+# editör / OS
+.DS_Store
+*.log
+npm-debug.log*
+.vscode/
+.idea/
