@@ -39,6 +39,7 @@ const toast = reactive({text: '', kind: 'ok'});
 const email = ref('');
 const password = ref('');
 const loginError = ref('');
+const sifreGorunur = ref(false);
 const authMode = ref<'login' | 'register'>('login');
 const registerInfo = ref('');
 
@@ -929,38 +930,88 @@ const statusLabels: Record<string, string> = {new: 'Yeni', read: 'Okundu', repli
     </div>
 
     <!-- GİRİŞ -->
-    <form v-else-if="!user" class="login-card" @submit.prevent="authMode === 'login' ? login() : register()" novalidate>
-      <div class="auth-switch" role="tablist" aria-label="Giriş veya kayıt">
-        <button type="button" :class="{active: authMode === 'login'}" @click="authMode = 'login'; loginError = ''">Giriş yap</button>
-        <button type="button" :class="{active: authMode === 'register'}" @click="authMode = 'register'; loginError = ''">İlk kurulum</button>
-      </div>
+    <div v-else-if="!user" class="auth-wrap">
+      <form class="login-card" @submit.prevent="authMode === 'login' ? login() : register()" novalidate>
+        <!-- ikon + başlık -->
+        <div class="login-head">
+          <span class="login-icon">
+            <i :class="authMode === 'login' ? 'ri-lock-2-line' : 'ri-user-star-line'" aria-hidden="true"></i>
+          </span>
+          <h2>{{ authMode === 'login' ? 'Yönetici girişi' : 'Site sahibi hesabı' }}</h2>
+          <p class="muted">
+            {{ authMode === 'login'
+              ? 'Devam etmek için hesabınızla giriş yapın.'
+              : 'İlk kayıt olan hesap site sahibi yetkisi alır.' }}
+          </p>
+        </div>
 
-      <h2>{{ authMode === 'login' ? 'Yönetici girişi' : 'Site sahibi hesabı' }}</h2>
-      <p class="muted">
-        {{ authMode === 'login'
-          ? 'Yönetici hesabınızla giriş yapın. Anahtar kodu gerekmez.'
-          : 'İlk kayıt olan hesap otomatik olarak site sahibi yetkisi alır.' }}
+        <!-- sekmeler -->
+        <div class="auth-switch" role="tablist" aria-label="Giriş veya kayıt">
+          <button type="button" role="tab" :aria-selected="authMode === 'login'"
+                  :class="{active: authMode === 'login'}" @click="authMode = 'login'; loginError = ''">
+            <i class="ri-login-box-line" aria-hidden="true"></i> Giriş yap
+          </button>
+          <button type="button" role="tab" :aria-selected="authMode === 'register'"
+                  :class="{active: authMode === 'register'}" @click="authMode = 'register'; loginError = ''">
+            <i class="ri-user-add-line" aria-hidden="true"></i> İlk kurulum
+          </button>
+        </div>
+
+        <!-- alanlar -->
+        <div class="field">
+          <label for="panel-email">E-posta</label>
+          <div class="input-wrap">
+            <i class="ri-mail-line" aria-hidden="true"></i>
+            <input id="panel-email" v-model.trim="email" type="email" autocomplete="username"
+                   required placeholder="ornek@mail.com" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="panel-pass">Şifre</label>
+          <div class="input-wrap">
+            <i class="ri-lock-line" aria-hidden="true"></i>
+            <input id="panel-pass" v-model="password" :type="sifreGorunur ? 'text' : 'password'"
+                   :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'"
+                   required minlength="6" placeholder="En az 6 karakter" />
+            <button type="button" class="peek" @click="sifreGorunur = !sifreGorunur"
+                    :aria-label="sifreGorunur ? 'Şifreyi gizle' : 'Şifreyi göster'">
+              <i :class="sifreGorunur ? 'ri-eye-off-line' : 'ri-eye-line'" aria-hidden="true"></i>
+            </button>
+          </div>
+          <p v-if="authMode === 'register' && password && password.length < 6" class="field-hint err">
+            Şifre en az 6 karakter olmalı.
+          </p>
+        </div>
+
+        <p v-if="loginError" class="form-msg err" role="alert">
+          <i class="ri-error-warning-line" aria-hidden="true"></i> {{ loginError }}
+        </p>
+        <p v-if="registerInfo" class="form-msg ok" role="status">
+          <i class="ri-checkbox-circle-line" aria-hidden="true"></i> {{ registerInfo }}
+        </p>
+
+        <button class="btn btn-primary btn-block login-submit" :disabled="busy" type="submit">
+          <i v-if="busy" class="ri-loader-4-line spin" aria-hidden="true"></i>
+          <i v-else :class="authMode === 'login' ? 'ri-login-box-line' : 'ri-user-add-line'" aria-hidden="true"></i>
+          {{ busy ? 'İşleniyor…' : (authMode === 'login' ? 'Giriş yap' : 'Hesabı oluştur') }}
+        </button>
+
+        <p class="login-foot">
+          <template v-if="authMode === 'register'">
+            İlk hesaptan sonra kayıt olanlar yalnızca görüntüleyici olur.
+          </template>
+          <template v-else>
+            Hesabınız yok mu? <button type="button" class="inline-link" @click="authMode = 'register'; loginError = ''">İlk kurulum</button>
+          </template>
+        </p>
+      </form>
+
+      <p class="auth-note">
+        <i class="ri-shield-check-line" aria-hidden="true"></i>
+        Yerel SQLite oturumu · veriler bu sunucuda kalır
       </p>
-
-      <label>E-posta
-        <input v-model.trim="email" type="email" autocomplete="username" required placeholder="ornek@mail.com" />
-      </label>
-      <label>Şifre
-        <input v-model="password" type="password" :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'" required minlength="6" placeholder="••••••••" />
-      </label>
-
-      <p v-if="loginError" class="err" role="alert">{{ loginError }}</p>
-      <p v-if="registerInfo" class="ok-note" role="status">{{ registerInfo }}</p>
-
-      <button class="btn btn-primary btn-block" :disabled="busy" type="submit">
-        <i :class="authMode === 'login' ? 'ri-login-box-line' : 'ri-user-add-line'" aria-hidden="true"></i>
-        {{ busy ? 'İşleniyor…' : (authMode === 'login' ? 'Giriş yap' : 'Hesabı oluştur') }}
-      </button>
-      <p v-if="authMode === 'register'" class="muted small">
-        Kayıt açıktır. İlk hesaptan sonra kayıt olanlar yalnızca görüntüleyici olur ve panele erişemez.
-      </p>
-      <p v-else class="muted small">Hesabınız yoksa “İlk kurulum” sekmesinden oluşturabilirsiniz.</p>
-    </form>
+    </div>
 
     <!-- yetkisiz -->
     <div v-else-if="!isAdmin" class="login-card">

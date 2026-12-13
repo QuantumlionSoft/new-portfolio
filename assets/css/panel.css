@@ -1,59 +1,94 @@
 /* ============ YÖNETİM PANELİ ============ */
-.panel {
-  width: min(100% - 2rem, 1120px);
-  margin: 2.5rem auto 4rem;
-}
-.panel header { margin-bottom: 1.75rem; }
-.panel h1 { font-family: var(--display); font-size: clamp(1.9rem, 4.5vw, 3rem); line-height: 1.15; margin: .35rem 0 .75rem; letter-spacing: -.03em; }
-.panel-meta { display: flex; align-items: center; gap: .75rem 1rem; flex-wrap: wrap; font-size: .875rem; }
-.panel-meta span { background: var(--card-2); border: 1px solid var(--line); border-radius: 99px; color: var(--muted); padding: .3rem .7rem; }
-.panel-meta a { color: var(--muted); border-bottom: 1px dashed var(--line-2); }
-.panel-meta a:hover { color: var(--text); }
+/* (panel-page / panel-hero kuralları dosyanın sonunda tanımlı) */
 
 /* giriş / bilgi kartı */
-.auth-switch { display: flex; gap: .3rem; padding: .3rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); margin-bottom: 1.25rem; }
-.auth-switch button { flex: 1; padding: .45rem .6rem; border-radius: 7px; font-size: .85rem; color: var(--muted); border: 1px solid transparent; }
-.auth-switch button.active { background: var(--card-2); color: var(--text); border-color: var(--line-2); }
+.auth-switch {
+  display: flex; gap: .25rem; padding: .25rem; margin-bottom: 1.5rem;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+}
+.auth-switch button {
+  flex: 1; padding: .55rem .6rem; border-radius: 9px;
+  font-size: .85rem; font-weight: 600; color: var(--muted);
+  border: 1px solid transparent; transition: .18s;
+}
+.auth-switch button:hover { color: var(--text); background: var(--card); }
+.auth-switch button.active {
+  background: var(--card-2); color: var(--text);
+  border-color: var(--line-2); box-shadow: 0 1px 3px rgba(0,0,0,.12);
+}
 .ok-note { color: #b6e6c4; font-size: .85rem; margin: .5rem 0; }
 
+/* Giriş kartı — ekranın ortasında, nefes alan bir kart */
 .login-card {
-  max-width: 480px;
-  padding: 1.75rem;
+  width: min(100%, 440px);
+  margin: 2rem auto 0;
+  padding: 2rem 2rem 1.75rem;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 20px;
   background: var(--card);
+  box-shadow: var(--shadow-lg);
+  position: relative;
+  overflow: hidden;
 }
-.login-card h2 { font-family: var(--display); font-size: 1.4rem; margin-bottom: .35rem; }
-.login-card p { margin-bottom: 1rem; }
-.panel label,
-.login-card label {
+/* Üstte ince vurgu şeridi */
+.login-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: .7;
+}
+.login-card h2 {
+  font-family: var(--display);
+  font-size: 1.45rem;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  margin-bottom: .4rem;
+}
+.login-card > p.muted { font-size: .875rem; line-height: 1.55; margin-bottom: 1.5rem; }
+.login-card .btn-block { margin-top: .35rem; }
+.login-card > p.small { margin-top: 1rem; margin-bottom: 0; text-align: center; }
+.panel-page label {
   display: block;
-  margin-bottom: .9rem;
-  font-size: .82rem;
+  margin-bottom: 1.05rem;
+  font-size: .78rem;
   font-weight: 600;
   color: var(--muted);
-  letter-spacing: .01em;
+  letter-spacing: .04em;
+  text-transform: uppercase;
 }
-.panel input,
-.panel select,
-.panel textarea {
+.panel-page input,
+.panel-page select,
+.panel-page textarea {
   display: block;
   width: 100%;
-  margin-top: .3rem;
+  margin-top: .45rem;
   border: 1px solid var(--line-2);
   background: var(--bg);
-  border-radius: 10px;
-  padding: .65rem .75rem;
+  border-radius: 11px;
+  padding: .72rem .85rem;
   color: var(--text);
   font: inherit;
-  font-size: .92rem;
+  font-size: .94rem;
   font-weight: 400;
   letter-spacing: 0;
+  text-transform: none;
+  transition: border-color .16s, box-shadow .16s, background .16s;
 }
-.panel textarea { resize: vertical; line-height: 1.55; font-family: var(--mono); font-size: .82rem; }
-.panel input:focus,
-.panel select:focus,
-.panel textarea:focus { outline: none; border-color: var(--muted); box-shadow: 0 0 0 3px var(--glow); }
+.panel-page input::placeholder,
+.panel-page input:hover,
+.panel-page textarea:hover,
+.panel-page select:hover { border-color: var(--dim); }
+.panel-page textarea { resize: vertical; line-height: 1.55; font-family: var(--mono); font-size: .82rem; }
+.panel-page input:focus,
+.panel-page select:focus,
+.panel-page textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--card);
+  box-shadow: 0 0 0 3px var(--glow);
+}
 
 .muted { color: var(--muted); }
 .small { font-size: .82rem; line-height: 1.5; }
@@ -180,10 +215,10 @@ a { color: var(--text); }
 .setting-row strong { font-size: .9rem; }
 
 /* buton ufaklıkları */
-.panel .btn { font-size: .86rem; padding: .5rem .9rem; }
+.panel-page .btn { font-size: .86rem; padding: .5rem .9rem; }
 
 @media (max-width: 560px) {
-  .panel { margin: 1.25rem auto 3rem; }
+  .panel-page { margin: 1.25rem auto 3rem; }
   .login-card, .card { padding: 1rem; }
   .panel-bar { position: static; }
   .bar-actions { width: 100%; }
@@ -384,18 +419,18 @@ a { color: var(--text); }
 @keyframes cv-spin { to { transform: rotate(360deg); } }
 
 /* Panel geneli: daha ferah ve tutarlı kartlar */
-.panel .card {
+.panel-page .card {
   border-radius: 16px;
   padding: 1.5rem 1.6rem;
   box-shadow: 0 1px 2px rgba(13, 26, 43, .04);
 }
-.panel .card h2 {
+.panel-page .card h2 {
   font-family: var(--display); font-size: 1.15rem; letter-spacing: -.01em;
   margin-bottom: 1.1rem;
 }
-.panel nav button { transition: background .18s, color .18s, border-color .18s; }
-.panel .btn { transition: transform .12s, filter .18s, background .18s; }
-.panel .btn:not(:disabled):active { transform: translateY(1px); }
+.panel-page nav button { transition: background .18s, color .18s, border-color .18s; }
+.panel-page .btn { transition: transform .12s, filter .18s, background .18s; }
+.panel-page .btn:not(:disabled):active { transform: translateY(1px); }
 
 @media (max-width: 640px) {
   .cv-hero { flex-direction: column; align-items: stretch; }
@@ -404,7 +439,7 @@ a { color: var(--text); }
   .cv-files li { align-items: stretch; }
   .cv-file-actions { width: 100%; }
   .cv-file-actions .chip { flex: 1; justify-content: center; }
-  .panel .card { padding: 1.15rem 1rem; }
+  .panel-page .card { padding: 1.15rem 1rem; }
 }
 
 /* ============ İÇERİK EDİTÖRÜ ============ */
@@ -486,13 +521,13 @@ a { color: var(--text); }
 .link-btn:hover { color: var(--text); border-bottom-color: var(--line-2); }
 .link-btn.danger:hover { color: #ff9b9b; }
 
-.panel .editor-ta {
+.panel-page .editor-ta {
   margin: 0; border: 0; border-radius: 0; width: 100%; resize: vertical;
   min-height: 22rem; padding: .9rem 1rem; background: transparent;
   font-family: var(--mono); font-size: .8rem; line-height: 1.6;
   color: var(--text); tab-size: 2;
 }
-.panel .editor-ta:focus { box-shadow: none; border: 0; outline: none; }
+.panel-page .editor-ta:focus { box-shadow: none; border: 0; outline: none; }
 .editor-foot {
   display: flex; gap: .4rem; padding: .35rem .9rem; border-top: 1px solid var(--line);
   font-size: .7rem; color: var(--muted);
@@ -555,4 +590,87 @@ a { color: var(--text); }
   display: inline-flex; align-items: center; gap: .3rem;
   font-size: .75rem; color: #a8d8b9; background: #16251c;
   border: 1px solid #2f4a38; border-radius: 99px; padding: .28rem .65rem;
+}
+
+/* ============ GİRİŞ EKRANI (yeni) ============ */
+.auth-wrap {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: clamp(1rem, 6vh, 4rem) 0 2rem;
+}
+
+.login-head { text-align: center; margin-bottom: 1.6rem; }
+.login-icon {
+  width: 52px; height: 52px; border-radius: 15px;
+  display: inline-grid; place-items: center; margin-bottom: 1rem;
+  background: color-mix(in srgb, var(--accent) 14%, var(--card-2));
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
+  color: var(--accent-2);
+}
+.login-icon i { font-size: 1.5rem; }
+.login-head h2 { margin-bottom: .45rem; }
+.login-head p { margin: 0 auto; max-width: 30ch; }
+
+.auth-switch button i { font-size: .95rem; margin-right: -.1rem; }
+
+/* alan grubu */
+.field { margin-bottom: 1.1rem; }
+.field label {
+  display: block; font-size: .74rem; font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase;
+  color: var(--muted); margin-bottom: .45rem;
+}
+.input-wrap { position: relative; display: flex; align-items: center; }
+.input-wrap > i {
+  position: absolute; left: .85rem; font-size: 1.05rem;
+  color: var(--dim); pointer-events: none; transition: color .16s;
+}
+.panel-page .input-wrap input {
+  margin-top: 0; padding-left: 2.6rem; padding-right: 2.6rem;
+  height: 48px; font-size: .95rem;
+}
+.input-wrap:focus-within > i { color: var(--accent); }
+.peek {
+  position: absolute; right: .5rem; width: 34px; height: 34px;
+  display: grid; place-items: center; border-radius: 8px;
+  color: var(--dim); transition: .15s;
+}
+.peek:hover { color: var(--text); background: var(--card-2); }
+.peek i { font-size: 1.05rem; }
+
+.field-hint { margin: .4rem 0 0; font-size: .76rem; }
+
+/* mesajlar */
+.form-msg {
+  display: flex; align-items: flex-start; gap: .4rem;
+  font-size: .82rem; line-height: 1.45; margin: 0 0 1rem;
+  padding: .6rem .75rem; border-radius: 10px;
+}
+.form-msg.err { background: #2a1717; border: 1px solid #6d2b2b; color: #ffb9b9; }
+.form-msg.ok { background: #16251c; border: 1px solid #2f4a38; color: #b6e6c4; }
+.form-msg i { margin-top: .1rem; flex: none; }
+
+.login-submit { height: 48px; font-size: .95rem; margin-top: .25rem; }
+.login-submit .spin { animation: spin .8s linear infinite; }
+
+.login-foot {
+  margin: 1.1rem 0 0; text-align: center;
+  font-size: .78rem; color: var(--muted); line-height: 1.5;
+}
+.inline-link {
+  color: var(--accent-2); font-weight: 600; font-size: inherit;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  padding: 0; font-family: inherit;
+}
+.inline-link:hover { color: var(--text); border-bottom-color: var(--text); }
+
+.auth-note {
+  display: flex; align-items: center; gap: .4rem;
+  margin: 1.5rem 0 0; font-size: .74rem; color: var(--dim);
+}
+.auth-note i { color: var(--muted); }
+
+@media (max-width: 480px) {
+  .login-card { padding: 1.5rem 1.25rem; border-radius: 16px; }
+  .login-icon { width: 44px; height: 44px; border-radius: 13px; }
+  .login-icon i { font-size: 1.25rem; }
 }
