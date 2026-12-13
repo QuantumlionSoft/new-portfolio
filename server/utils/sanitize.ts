@@ -7,7 +7,7 @@
 // izin verilmeyen öznitelikler ve tehlikeli adresler (javascript: vb.) atılır.
 
 const ALLOWED_TAGS = new Set([
-  'a', 'abbr', 'b', 'blockquote', 'br', 'button', 'caption', 'code', 'dd', 'del',
+  'a', 'abbr', 'article', 'aside', 'b', 'blockquote', 'br', 'button', 'caption', 'code', 'dd', 'del',
   'div', 'dl', 'dt', 'em', 'figcaption', 'figure', 'footer', 'form', 'h1', 'h2',
   'h3', 'h4', 'h5', 'h6', 'header', 'hr', 'i', 'img', 'input', 'label', 'li',
   'main', 'nav', 'ol', 'option', 'p', 'pre', 'progress', 'section', 'select',
